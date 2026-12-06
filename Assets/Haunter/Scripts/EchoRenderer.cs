@@ -5,10 +5,19 @@ namespace Haunter
     [RequireComponent(typeof(Camera))]
     public sealed class EchoRenderer : MonoBehaviour
     {
+        static readonly int RedVision = Shader.PropertyToID("_HaunterRedVision");
         public Shader OutlineShader;
         [Range(.5f, 3f)] public float LineWidth = 1.15f;
         [Range(.1f, 2f)] public float Brightness = 1.2f;
         Material composite;
+        HaunterMode? mode;
+        float previousVision;
+        bool visionApplied;
+
+        // The optional developer camera follows the same session mode as the player camera.
+        bool Sighted => (mode ?? (GameSession.Instance ? GameSession.Instance.Mode : HaunterMode.Classic)) == HaunterMode.Daredevil;
+
+        public void ConfigureMode(HaunterMode next) => mode = next;
 
         void OnEnable()
         {
@@ -20,8 +29,26 @@ namespace Haunter
             view.allowMSAA = false;
         }
 
+        void OnPreRender()
+        {
+            previousVision = Shader.GetGlobalFloat(RedVision);
+            Shader.SetGlobalFloat(RedVision, Sighted ? 1f : 0f);
+            visionApplied = true;
+        }
+
+        void OnPostRender() => RestoreVision();
+
+        void RestoreVision()
+        {
+            if (!visionApplied) return;
+            Shader.SetGlobalFloat(RedVision, previousVision);
+            visionApplied = false;
+        }
+
         void OnRenderImage(RenderTexture source, RenderTexture destination)
         {
+            // In red vision the source already contains the scene's final colors.
+            if (Sighted) { Graphics.Blit(source, destination); return; }
             if (!OutlineShader) OutlineShader = Shader.Find("Hidden/Haunter/OutlineComposite");
             if (!composite && OutlineShader) composite = new Material(OutlineShader) { hideFlags = HideFlags.HideAndDontSave };
             if (!composite) { Graphics.Blit(source, destination); return; }
@@ -32,6 +59,7 @@ namespace Haunter
 
         void OnDisable()
         {
+            RestoreVision();
             if (!composite) return;
             if (Application.isPlaying) Destroy(composite); else DestroyImmediate(composite);
         }

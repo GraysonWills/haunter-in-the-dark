@@ -26,7 +26,11 @@ namespace Haunter
         [Serializable] sealed class Snapshot
         {
             public string coordinates = "Metres; x right/east, y up, z forward/north; origin at room centre.";
-            public string state;
+            public string state, gameMode;
+            public bool creaturePursuingBySight, creatureSearchingBySight, creatureHasUnobstructedSight;
+            public float creatureChaseSpeed, lastImpactLoudness;
+            public int lastImpactId;
+            public Vector3 creatureLastSeen, lastImpactPosition;
             public float elapsedSeconds;
             public int soundsMade, activePulses;
             public bool pointerLocked, touchControls, navigationReady;
@@ -38,6 +42,9 @@ namespace Haunter
             public bool tutorialFrozen;
             public int level, primaryClaim, secondClaim;
             public string levelName, objective, introStage, primaryBehavior, secondaryBehavior;
+            public string scoreCue, tactileTarget;
+            public int cueSerial;
+            public bool ambiencePlaying, reaching;
             public int checkpointLevel, loadingLevel, completedLevel;
             public float acousticLoad, hearingConfidence, secondDistractionSeconds;
             public bool reducedDistortion, crossingCollapsed, quietZone, primaryReflection, secondaryDistracted;
@@ -93,9 +100,15 @@ namespace Haunter
             var player = session.Player;
             var creature = session.Creature;
             if (!player || !creature || !session.Exit) return;
+            var atmosphere = session.GetComponent<HaunterAtmosphere>();
             var snapshot = new Snapshot
             {
-                state = session.State.ToString(), elapsedSeconds = session.ElapsedSeconds,
+                state = session.State.ToString(), gameMode = session.Mode.ToString(), elapsedSeconds = session.ElapsedSeconds,
+                creaturePursuingBySight = creature.IsPursuingBySight,
+                creatureSearchingBySight = creature.IsSearchingBySight,
+                creatureHasUnobstructedSight = creature.HasUnobstructedSight, creatureLastSeen = creature.LastSeenPosition,
+                creatureChaseSpeed = creature.ChaseSpeed, lastImpactId = session.LastImpactId,
+                lastImpactPosition = session.LastImpactPosition, lastImpactLoudness = session.LastImpactLoudness,
                 soundsMade = session.SoundsMade, activePulses = NoiseSystem.Instance ? NoiseSystem.Instance.ActivePulseCount : 0,
                 pointerLocked = locked, touchControls = TouchControls.Enabled,
                 navigationReady = session.Campaign.Room ? session.Campaign.Room.NavMeshReady : world && world.NavMeshReady,
@@ -112,6 +125,10 @@ namespace Haunter
                 tutorialFrozen = session.Tutorial != null && session.Tutorial.WorldFrozen,
                 level = session.LevelNumber, levelName = session.Campaign.Title, objective = session.Campaign.Objective,
                 checkpointLevel = session.CheckpointLevel, loadingLevel = session.LoadingLevel, completedLevel = session.CompletedLevel,
+                scoreCue = atmosphere ? atmosphere.CurrentCue.ToString() : "",
+                cueSerial = atmosphere ? atmosphere.CueSerial : 0,
+                ambiencePlaying = atmosphere && atmosphere.AmbiencePlaying,
+                tactileTarget = player.TactileTarget, reaching = player.IsReaching,
                 introStage = session.Campaign.IntroStage, crossingCollapsed = session.Campaign.CrossingCollapsed,
                 quietZone = session.Campaign.Quiet, acousticLoad = NoiseSystem.Instance ? NoiseSystem.Instance.AcousticLoad : 0,
                 reducedDistortion = session.ReducedDistortion, routePoint = session.Campaign.Bearing,
@@ -146,7 +163,10 @@ namespace Haunter
             if (!TouchControls.Enabled) return;
             var session = GameSession.Instance;
             if (session == null) return;
-            if (action == "begin") session.Begin();
+            if (action == "mode-classic") session.SelectMode(HaunterMode.Classic);
+            else if (action == "mode-daredevil") session.SelectMode(HaunterMode.Daredevil);
+            else if (action == "mode-ultra-hard") session.SelectMode(HaunterMode.UltraHard);
+            else if (action == "begin") session.Begin();
             else if (action.StartsWith("level-", StringComparison.Ordinal) && int.TryParse(action.Substring(6), out int level))
                 session.StartLevel(level);
             else if (action == "distortion" && session.State == SessionState.Paused) session.ToggleDistortion();

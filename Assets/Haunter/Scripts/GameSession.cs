@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 namespace Haunter
 {
     public enum SessionState { Ready, Playing, Paused, Caught, Escaped, Transitioning }
+    public enum HaunterMode { Classic, Daredevil, UltraHard }
 
     [DisallowMultipleComponent]
     public sealed class GameSession : MonoBehaviour
@@ -18,10 +19,15 @@ namespace Haunter
         public TutorialDirector Tutorial { get; private set; }
         public HaunterCampaign Campaign { get; private set; }
         public int LevelNumber => Campaign ? Campaign.Level : 1;
+        public HaunterMode Mode { get; private set; }
+        public static int ChapterCount => ChapterNames.Length;
         public bool ReducedDistortion { get; private set; }
         public SessionState State { get; private set; } = SessionState.Ready;
         public float ElapsedSeconds { get; private set; }
         public int SoundsMade { get; private set; }
+        internal int LastImpactId { get; private set; }
+        internal Vector3 LastImpactPosition { get; private set; }
+        internal float LastImpactLoudness { get; private set; }
         public int CheckpointLevel { get; private set; }
         public int LoadingLevel { get; private set; }
         public int CompletedLevel { get; private set; }
@@ -32,14 +38,15 @@ namespace Haunter
         float lastNoiseAt = -10f;
         string lastSound = "SILENCE";
         bool stylesReady;
-        static bool retryArchiveOnReload;
+        static HaunterMode? retryArchiveOnReload;
         bool retryArchiveOnStart;
         ThrowGuide throwGuide;
         const float Width = 1600f, Height = 900f;
         const int ChargeRingSegments = 40;
         const string CheckpointKey = "haunter.checkpoint.v1";
         static readonly Vector2[] ChargeRing = CreateChargeRing();
-        static readonly string[] ChapterNames = { "ARCHIVE", "COURTYARD", "BALLROOM", "FINAL MAZE" };
+        static readonly string[] ChapterNames = { "ARCHIVE", "COURTYARD", "BALLROOM", "FINAL MAZE", "QUIET ROOM", "MUFFLED HALL" };
+        static readonly string[] ModeNames = { "CLASSIC", "DAREDEVIL", "ULTRA HARD" };
 
         void Awake()
         {
@@ -49,13 +56,13 @@ namespace Haunter
             Campaign = gameObject.AddComponent<HaunterCampaign>();
             Campaign.Initialize(this);
             ReducedDistortion = PlayerPrefs.GetInt("haunter.reducedDistortion", 0) != 0;
-            int checkpoint = PlayerPrefs.GetInt(CheckpointKey, 1);
-            CheckpointLevel = checkpoint >= 1 && checkpoint <= ChapterNames.Length ? checkpoint : 1;
+            Mode = retryArchiveOnReload ?? HaunterMode.Classic;
+            RestoreCheckpoint();
             throwGuide = ReadThrowGuide();
             State = SessionState.Ready;
             Time.timeScale = 0f;
-            retryArchiveOnStart = retryArchiveOnReload;
-            retryArchiveOnReload = false;
+            retryArchiveOnStart = retryArchiveOnReload.HasValue;
+            retryArchiveOnReload = null;
             if (!retryArchiveOnStart) SetCursor(false);
         }
 
@@ -65,6 +72,7 @@ namespace Haunter
             State = SessionState.Playing;
             Time.timeScale = 1f;
             TouchControls.Reset();
+            ConfigureModePresentation();
             PlayArchive(false);
         }
 
@@ -77,7 +85,7 @@ namespace Haunter
             {
                 Instance = null;
                 Time.timeScale = 1f;
-                if (!retryArchiveOnReload) SetCursor(false);
+                if (!retryArchiveOnReload.HasValue) SetCursor(false);
             }
         }
 
@@ -100,12 +108,40 @@ namespace Haunter
             else if (State == SessionState.Escaped && Input.GetKeyDown(KeyCode.R)) Restart();
         }
 
+        string ActiveCheckpointKey => Mode switch
+        {
+            HaunterMode.Daredevil => CheckpointKey + ".daredevil",
+            HaunterMode.UltraHard => CheckpointKey + ".ultra-hard",
+            _ => CheckpointKey
+        };
+
+        void RestoreCheckpoint()
+        {
+            int saved = PlayerPrefs.GetInt(ActiveCheckpointKey, 1);
+            CheckpointLevel = saved >= 1 && saved <= ChapterCount ? saved : 1;
+        }
+
+        public void SelectMode(HaunterMode mode)
+        {
+            if (State != SessionState.Ready || mode == Mode || (uint)mode >= ModeNames.Length) return;
+            Mode = mode;
+            RestoreCheckpoint();
+            ConfigureModePresentation();
+        }
+
+        void ConfigureModePresentation()
+        {
+            if (Player && Player.ViewCamera && Player.ViewCamera.TryGetComponent<EchoRenderer>(out var echo))
+                echo.ConfigureMode(Mode);
+        }
+
         public void Begin(bool skipTutorial = false)
         {
             if (State != SessionState.Ready) return;
             int preview = BrowserBridge.PreviewLevel;
-            if (preview >= 2 && preview <= ChapterNames.Length)
+            if (preview >= 2 && preview <= ChapterCount)
             {
+                ConfigureModePresentation();
                 EnterPlay();
                 if (Campaign.Enter(preview)) return;
                 PlayArchive(skipTutorial);
@@ -116,7 +152,8 @@ namespace Haunter
 
         public void StartLevel(int level, bool skipTutorial = false)
         {
-            if (State != SessionState.Ready || level < 1 || level > ChapterNames.Length) return;
+            if (State != SessionState.Ready || level < 1 || level > ChapterCount) return;
+            ConfigureModePresentation();
             if (level > 1)
             {
                 SetCursor(true);
@@ -136,6 +173,7 @@ namespace Haunter
 
         void PlayArchive(bool skipTutorial)
         {
+            if (Creature) Creature.ConfigureMode(Mode);
             if (skipTutorial) Tutorial.Skip();
             else Tutorial.StartTutorial();
             if (Player != null) NoiseSystem.Emit(Player.transform.position + Vector3.up * .03f, 1.1f, NoiseKind.Intro, Player.gameObject);
@@ -145,7 +183,8 @@ namespace Haunter
         {
             return BrowserBridge.SmokeRequested || BrowserBridge.TutorialSmokeRequested || BrowserBridge.ExpansionSmokeRequested
                 || BrowserBridge.CaptureShot > 0 || BrowserBridge.PreviewLevel > 1
-                || FindFirstObjectByType<PrototypeSmokeTest>() || FindFirstObjectByType<TutorialSmokeTest>();
+                || FindFirstObjectByType<PrototypeSmokeTest>() || FindFirstObjectByType<TutorialSmokeTest>()
+                || FindFirstObjectByType<ExpansionSmokeTest>();
         }
 
         IEnumerator LoadLevel(int level, int completed)
@@ -173,7 +212,7 @@ namespace Haunter
             if (completed > 0 && level > CheckpointLevel && !IsVerificationRun())
             {
                 CheckpointLevel = level;
-                PlayerPrefs.SetInt(CheckpointKey, level);
+                PlayerPrefs.SetInt(ActiveCheckpointKey, level);
                 PlayerPrefs.Save();
             }
 
@@ -211,7 +250,7 @@ namespace Haunter
             if (State != SessionState.Playing || !Campaign.CanLeaveCourtyard) return;
             bool legacyTest = LevelNumber == 1 &&
                 (FindFirstObjectByType<PrototypeSmokeTest>() || FindFirstObjectByType<TutorialSmokeTest>());
-            if (legacyTest || LevelNumber == 4) { Escape(); return; }
+            if (legacyTest || LevelNumber == ChapterNames.Length) { Escape(); return; }
             if (BrowserBridge.CaptureShot > 0)
             {
                 if (!Campaign.Enter(LevelNumber + 1)) Debug.LogError("Haunter: the next level could not be loaded.");
@@ -262,7 +301,7 @@ namespace Haunter
             if (State != SessionState.Caught && State != SessionState.Paused) return;
             if (LevelNumber == 1)
             {
-                retryArchiveOnReload = true;
+                retryArchiveOnReload = Mode;
                 SetCursor(true);
                 ReloadScene();
                 return;
@@ -297,6 +336,12 @@ namespace Haunter
         {
             if (State != SessionState.Playing || noise.IsReflection || noise.Kind == NoiseKind.Creature || noise.Kind == NoiseKind.Intro) return;
             SoundsMade++;
+            if (noise.Kind == NoiseKind.Impact && noise.Source && noise.Source.TryGetComponent<ThrowableObject>(out _))
+            {
+                LastImpactId = noise.EventId;
+                LastImpactPosition = noise.Position;
+                LastImpactLoudness = noise.Loudness;
+            }
             lastNoiseAt = Time.time;
             lastLoudness = noise.Loudness;
             lastSound = noise.Kind == NoiseKind.Cane ? "CANE TAP" : noise.Kind == NoiseKind.Impact ? "OBJECT IMPACT"
@@ -372,17 +417,29 @@ namespace Haunter
             Fill(new Rect(110, 140, 50, 2), .7f);
             GUI.Label(new Rect(103, 210, 850, 112), "HAUNTER", title);
             Text(new Rect(110, 310, 900, 75), "IN THE DARK", subtitle, .9f);
-            GUI.Label(new Rect(112, 427, 640, 100), "Every sound shows you the room.\nEvery sound tells it where to look.", body);
-            Text(new Rect(112, 535, 640, 28), "It guards the exit. Draw it away, then slip past.", label, .72f);
+            string description = Mode switch
+            {
+                HaunterMode.Daredevil => "See the room in red. Stay behind cover and throw a can to draw the guard away.",
+                HaunterMode.UltraHard => "The creature can see you. Listen for its quieter steps and stay behind cover.",
+                _ => "Every sound shows you the room.\nEvery sound tells it where to look."
+            };
+            GUI.Label(new Rect(112, 410, 655, 74), description, body);
+            Text(new Rect(112, 490, 640, 26), "It guards the exit. Draw it away, then slip past.", label, .72f);
             if (!TouchControls.Enabled)
             {
+                Text(new Rect(110, 527, 510, 21), "CHOOSE A MODE", label, .72f);
+                for (int i = 0; i < ModeNames.Length; i++)
+                {
+                    string option = (int)Mode == i ? "[" + ModeNames[i] + "]" : ModeNames[i];
+                    if (DrawButton(new Rect(110 + i * 157, 552, 148, 40), option)) SelectMode((HaunterMode)i);
+                }
                 string start = CheckpointLevel > 1 ? "CONTINUE  /  " + ChapterNames[CheckpointLevel - 1] : "ENTER THE DARK     /     ENTER";
                 if (DrawButton(new Rect(110, 613, 330, 60), start)) Begin();
                 if (DrawButton(new Rect(110, 684, 330, 32), "PLAY WITHOUT TUTORIAL")) Begin(true);
                 Text(new Rect(110, 724, 750, 25), "WASD   MOVE       MOUSE   LOOK       " + PlayerController.CrouchKeys + "   CROUCH", small, .65f);
                 Text(new Rect(110, 753, 700, 25), "SPACE / RMB   TAP CANE       E   PICK UP       HOLD LMB   THROW", small, .65f);
                 Text(new Rect(110, 782, 700, 25), "Q   DROP       " + PlayerController.SprintKeys + "   RUN       ESC   PAUSE", small, .5f);
-                Fill(new Rect(1040, 294, 411, 354), .94f, false);
+                Fill(new Rect(1040, 294, 411, 105 + ChapterNames.Length * 62), .94f, false);
                 Text(new Rect(1080, 320, 310, 26), "CHOOSE A LEVEL", label, .72f);
                 for (int i = 0; i < ChapterNames.Length; i++)
                     if (DrawButton(new Rect(1080, 365 + i * 62, 330, 48), (i + 1) + "  /  " + ChapterNames[i]))
@@ -416,7 +473,9 @@ namespace Haunter
         {
             // Restrained black panels keep the objective readable over very bright overlapping waves.
             Fill(new Rect(594, 17, 412, 120), .7f, false);
-            Text(new Rect(48, 40, 330, 24), "LEVEL " + LevelNumber + "  /  " + Campaign.Title, small, .65f);
+            string chapterLabel = "LEVEL " + LevelNumber + "  /  " + Campaign.Title;
+            if (Mode != HaunterMode.Classic) chapterLabel += "  /  " + ModeNames[(int)Mode];
+            Text(new Rect(48, 40, 440, 24), chapterLabel, small, .65f);
             GUI.Label(new Rect(595, 26, 410, 28), Campaign.Objective, objective);
             if (Player != null && Exit != null)
             {
@@ -452,7 +511,12 @@ namespace Haunter
                     Fill(new Rect(63, 846, 202 * Player.CaneReady, 2), .65f);
                 }
                 string movement = Player.IsCrouching ? "CROUCHING / QUIET" : Player.IsSprinting ? "RUNNING / LOUD" : PlayerController.CrouchKeys + "  CROUCH";
-                if (!TouchControls.Enabled) Text(new Rect(50, 873, 320, 20), movement, small, .45f);
+                if (!TouchControls.Enabled)
+                {
+                    Text(new Rect(50, 873, 320, 20), movement, small, .45f);
+                    if ((Player.AllowedActions & PlayerActions.Feel) != 0)
+                        Text(new Rect(48, 72, 330, 24), "G  /  FEEL AHEAD", small, .75f);
+                }
             }
             float soundFade = Mathf.Clamp01(1f - (Time.time - lastNoiseAt) / 2.5f);
             Text(new Rect(1276, 815, 270, 24), soundFade > .02f ? lastSound : "SILENCE", label, .5f + soundFade * .35f);
@@ -531,6 +595,12 @@ namespace Haunter
         void DrawThrowGuide(float scale)
         {
             Camera camera = Player.ViewCamera;
+            if (Mode == HaunterMode.Daredevil)
+            {
+                DrawSightedThrowGuide(camera, scale);
+                return;
+            }
+
             Vector3 origin = Player.NominalThrowOrigin;
             Vector3 velocity = Player.PreviewThrowVelocity;
             // The short near-camera offset makes the start readable beside the reticle.
@@ -562,6 +632,54 @@ namespace Haunter
                 float size = Mathf.Lerp(3.8f, 2f, progress) * scale;
                 Fill(new Rect(pixel.x - size * .5f - 1f, pixel.y - size * .5f - 1f, size + 2f, size + 2f), .65f, false);
                 Fill(new Rect(pixel.x - size * .5f, pixel.y - size * .5f, size, size), Mathf.Lerp(.86f, .32f, progress));
+            }
+        }
+
+        void DrawSightedThrowGuide(Camera camera, float scale)
+        {
+            if (!Player.TryGetSightedThrowOrigin(out Vector3 origin)) return;
+            Vector3 velocity = Player.PreviewThrowVelocity;
+            Vector3 previousPoint = origin;
+            Vector2 previousPixel = default;
+            bool hasPreviousPixel = false;
+            const int steps = 32;
+            for (int i = 1; i <= steps; i++)
+            {
+                float progress = i / (float)steps;
+                float time = progress * 1.15f;
+                Vector3 point = origin + velocity * time + Physics.gravity * (.5f * time * time);
+                bool blocked = Player.TryGetThrowGuideImpact(previousPoint, point, out RaycastHit hit);
+                if (ProjectThrowPoint(camera, blocked ? hit.point : point, out Vector2 pixel))
+                {
+                    float alpha = Mathf.Lerp(.88f, .36f, progress);
+                    if (blocked)
+                    {
+                        float radius = 5f * scale;
+                        Fill(new Rect(pixel.x - radius - 1f, pixel.y - radius - 1f, radius * 2f + 2f, radius * 2f + 2f), .85f, false);
+                        Line(pixel + new Vector2(-radius, -radius), pixel + new Vector2(radius, radius), .95f, 1.65f * scale);
+                        Line(pixel + new Vector2(-radius, radius), pixel + new Vector2(radius, -radius), .95f, 1.65f * scale);
+                        return;
+                    }
+                    if (throwGuide == ThrowGuide.Line)
+                    {
+                        if (hasPreviousPixel) Line(previousPixel, pixel, alpha, 1.45f * scale);
+                    }
+                    else if (!hasPreviousPixel || (pixel - previousPixel).sqrMagnitude >= 16f * scale * scale)
+                    {
+                        float size = Mathf.Lerp(3.8f, 2f, progress) * scale;
+                        Fill(new Rect(pixel.x - size * .5f - 1f, pixel.y - size * .5f - 1f, size + 2f, size + 2f), .65f, false);
+                        Fill(new Rect(pixel.x - size * .5f, pixel.y - size * .5f, size, size), alpha);
+                    }
+                    else
+                    {
+                        previousPoint = point;
+                        continue;
+                    }
+                    previousPixel = pixel;
+                    hasPreviousPixel = true;
+                }
+                if (blocked) return;
+                previousPoint = point;
             }
         }
 

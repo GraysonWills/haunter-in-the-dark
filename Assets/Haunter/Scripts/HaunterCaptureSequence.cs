@@ -296,8 +296,9 @@ namespace Haunter
             { Fail("The overlap ended before the guard cleared the aisle."); yield break; }
             Mark("escape", "WALK THROUGH THE OPENING", "Both listeners are committed. The player walks through the live exit with capture active.");
             yield return WalkPath(room.Exit.position, false, 5f);
-            if (game.State != SessionState.Escaped) { Fail("The actual final exit was not reached."); yield break; }
-            Mark("final-exit", "ESCAPED", "The four-level run reached its real ending.");
+            if (game.LevelNumber != 5 || game.State != SessionState.Playing)
+            { Fail("The maze exit did not lead to the quiet room."); yield break; }
+            Mark("final-exit", "MAZE CLEARED", "The live exit opens the quiet room.");
             yield return new WaitForSecondsRealtime(2.3f);
         }
 

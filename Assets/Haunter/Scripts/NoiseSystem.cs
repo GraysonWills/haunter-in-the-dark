@@ -49,6 +49,9 @@ namespace Haunter
         int nextVoice;
         bool soundUnavailable;
 
+        bool QuietPawsteps(NoiseKind kind) => kind == NoiseKind.Creature
+            && GameSession.Instance && GameSession.Instance.Mode == HaunterMode.UltraHard;
+
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern int Haunter_HasWebAudio();
 #endif
@@ -105,7 +108,7 @@ namespace Haunter
             // This authored lesson uses the ordinary reveal and interference renderer.
             // The staged echoes do not count as player noise or give the listener a target.
             AcousticLoad = Mathf.Max(AcousticLoad, load);
-            AddPulse(position, loudness);
+            AddPulse(position, loudness, NoiseKind.Cane);
             PlaySound(position, loudness * .58f, NoiseKind.Cane);
         }
 
@@ -118,7 +121,7 @@ namespace Haunter
                 Position = position, OriginalPosition = position, Loudness = loudness, Kind = kind,
                 Source = source, EventId = eventId > 0 ? eventId : NewEventId(), Confidence = 1f
             };
-            Instance.AddPulse(position, loudness, kind == NoiseKind.Collapse);
+            Instance.AddPulse(position, loudness, kind);
             Instance.PlaySound(position, loudness, kind);
             Instance.EmittedCount++;
             Emitted?.Invoke(noise);
@@ -128,12 +131,32 @@ namespace Haunter
         static bool IsFinite(Vector3 p) => !(float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsNaN(p.z)
             || float.IsInfinity(p.x) || float.IsInfinity(p.y) || float.IsInfinity(p.z));
 
-        void AddPulse(Vector3 position, float loudness, bool collapse = false)
+        // Multiply presentation after applying the usual strength and volume floors.
+        // The original NoiseEvent stays at full strength for the listener's hearing.
+        internal float SpatialGain(NoiseKind kind) => (level == 6 ? .35f : 1f) * (QuietPawsteps(kind) ? .40f : 1f);
+
+        internal (float Radius, float Strength) PulsePresentation(NoiseKind kind, float loudness)
+        {
+            float radius = kind == NoiseKind.Collapse ? 42f : Mathf.Clamp(loudness * 16f, 3.5f, 28f);
+            float strength = Mathf.Clamp(.6f + loudness * .3f, .5f, 1f);
+            if (QuietPawsteps(kind))
+            {
+                radius = Mathf.Min(radius, 6f);
+                strength *= .40f;
+            }
+            if (level == 6)
+            {
+                radius *= .70f;
+                strength *= .60f;
+            }
+            return (radius, strength);
+        }
+
+        void AddPulse(Vector3 position, float loudness, NoiseKind kind)
         {
             if (pulses.Count == MaxPulses) pulses.RemoveAt(0);
-            pulses.Add(new Pulse { Position = position, Start = Time.time,
-                Radius = collapse ? 42f : Mathf.Clamp(loudness * 16f, 3.5f, 28f),
-                Strength = Mathf.Clamp(.6f + loudness * .3f, .5f, 1f) });
+            var profile = PulsePresentation(kind, loudness);
+            pulses.Add(new Pulse { Position = position, Start = Time.time, Radius = profile.Radius, Strength = profile.Strength });
             UploadPulses();
         }
 
@@ -185,7 +208,8 @@ namespace Haunter
                 voice.transform.position = position;
                 voice.pitch = UnityEngine.Random.Range(.92f, 1.08f);
                 voice.clip = clip;
-                voice.volume = kind == NoiseKind.Intro ? .15f : Mathf.Clamp(loudness * .6f, .12f, .85f);
+                float gain = kind == NoiseKind.Intro ? .15f : Mathf.Clamp(loudness * .6f, .12f, .85f);
+                voice.volume = gain * SpatialGain(kind);
                 var game = GameSession.Instance;
                 if (level == 4 && game && game.Player && game.Player.ViewCamera &&
                     Physics.Linecast(position + Vector3.up * .25f, game.Player.ViewCamera.transform.position,
@@ -211,7 +235,7 @@ namespace Haunter
                     var reflection = reflections[i];
                     if (Time.time < reflection.At) { i++; continue; }
                     reflections.RemoveAt(i);
-                    AddPulse(reflection.Noise.Position, reflection.Noise.Loudness);
+                    AddPulse(reflection.Noise.Position, reflection.Noise.Loudness, reflection.Noise.Kind);
                     PlaySound(reflection.Noise.Position, reflection.Noise.Loudness * .43f, reflection.Noise.Kind);
                     Heard?.Invoke(reflection.Noise);
                 }

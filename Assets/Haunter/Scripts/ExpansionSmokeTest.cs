@@ -7,7 +7,7 @@ using UnityEngine.AI;
 
 namespace Haunter
 {
-    /// <summary>Opt-in checks for the four-level build using its real physics, audio events and navigation.</summary>
+    /// <summary>Opt-in campaign checks using real physics, audio events and navigation.</summary>
     public sealed class ExpansionSmokeTest : MonoBehaviour
     {
         [Serializable] sealed class Report { public string[] passed, failed, errors, fixtures; }
@@ -94,6 +94,8 @@ namespace Haunter
             yield return TestBallroom();
             if (game.LevelNumber != 4) { Finish(); yield break; }
             yield return TestMaze();
+            if (game.LevelNumber == 5) yield return TestQuietRoom();
+            if (game.LevelNumber == 6) yield return TestMuffledHall();
             Finish();
         }
 
@@ -237,7 +239,7 @@ namespace Haunter
             var guard = game.Creature;
             var roamer = game.Campaign.SecondCreature;
             if (!Check(guard && roamer && guard.Role == ListenerRole.ExitGuard && roamer.Role == ListenerRole.Roamer,
-                "Final maze has an exit guard and a separate patrol creature")) yield break;
+                "Maze has an exit guard and a separate patrol creature")) yield break;
             var overview = room.MazeOverview;
             if (!Check(overview, "Maze creates an overhead scan from the loaded room")) yield break;
             yield return WaitFor(() => overview.Active, 2f);
@@ -257,7 +259,7 @@ namespace Haunter
             Check(overview.TryOpen(), "The maze scan can be replayed during play");
             yield return WaitFor(() => !overview.Active, 2f);
             Check(FindPath(room.Spawn, room.FinalStaging, out _) && FindPath(room.FinalStaging, room.Exit.position, out _),
-                "Maze lanes connect the spawn, throw area and final door");
+                "Maze lanes connect the spawn, throw area and exit door");
 
             fixtures.Add("Staged at the authored paired-throw mark. Both authored props are picked up within normal reach and released at normal throw speed. The escape uses real walking with both catches active.");
             game.Player.EnterLevel(room.FinalStaging);
@@ -292,8 +294,123 @@ namespace Haunter
             Debug.Log("HAUNTER_EXPANSION_OVERLAP " + overlap.ToString("F2") + " seconds");
             float departed = Time.time;
             yield return WalkPath(room.Exit.position, false, 5f);
-            Check(game.State == SessionState.Escaped && Time.time - departed < overlap,
-                "The player can walk through the live exit before either investigation expires");
+            Check(game.State == SessionState.Transitioning && game.CompletedLevel == 4 && game.LoadingLevel == 5
+                && Time.time - departed < overlap,
+                "Clearing the maze while both creatures investigate opens the transition to the quiet room");
+            yield return WaitFor(() => game.LevelNumber == 5 && game.State == SessionState.Playing, 3f);
+            Check(game.LevelNumber == 5 && game.State == SessionState.Playing,
+                "The live maze exit enters the quiet room");
+        }
+
+        IEnumerator TestQuietRoom()
+        {
+            var room = game.Campaign.Room;
+            var intro = game.Campaign.QuietRoomIntro;
+            var player = game.Player;
+            var noise = NoiseSystem.Instance;
+            var obstacles = room.GetComponentsInChildren<TouchableSurface>();
+            if (!Check(intro && intro.Phase == QuietRoomIntroduction.Step.AwaitingCane && obstacles.Length > 1
+                && game.Creature.Role == ListenerRole.ExitGuard && !game.Campaign.SecondCreature
+                && FindPath(room.Spawn, room.Exit.position, out _),
+                "Quiet room opens from a walkable entrance with hidden obstacles and one exit guard")) yield break;
+
+            int beforeTap = noise.EmittedCount;
+            player.TapCane();
+            Check(intro.Phase == QuietRoomIntroduction.Step.Searching && noise.EmittedCount == beforeTap + 1
+                && noise.ActivePulseCount > 0 && Array.TrueForAll(obstacles, HiddenSurface),
+                "A real cane pulse starts the quiet room lesson and leaves the obstacles hidden");
+            Check(!player.FeelAhead() && noise.EmittedCount == beforeTap + 1,
+                "A reach from the room entrance finds no surface and produces no noise");
+
+            Vector3 start = player.transform.position;
+            float deadline = Time.time + 4f;
+            while (game.State == SessionState.Playing && intro.Phase == QuietRoomIntroduction.Step.Searching
+                && Time.time < deadline)
+            {
+                player.ApplyMovement(Vector2.up, false, false);
+                yield return null;
+            }
+            if (!Check(intro.Phase == QuietRoomIntroduction.Step.Bumped && player.transform.position.z - start.z > 2f
+                && Array.TrueForAll(obstacles, HiddenSurface),
+                "Walking forward physically hits the invisible cabinet and raises the touch prompt")) yield break;
+
+            Vector3 contact = player.transform.position;
+            player.ApplyMovement(Vector2.up, false, false);
+            Check(player.transform.position.z - contact.z < .04f,
+                "The hidden cabinet still blocks forward movement");
+
+            int emitted = noise.EmittedCount, pulses = noise.ActivePulseCount, sounds = game.SoundsMade;
+            bool felt = player.FeelAhead();
+            var revealed = Array.Find(obstacles, surface => surface.IsRevealed);
+            Check(felt && revealed && player.TactileTarget == revealed.gameObject.name && player.IsReaching
+                && intro.Phase == QuietRoomIntroduction.Step.Felt
+                && Array.TrueForAll(obstacles, surface => surface == revealed || HiddenSurface(surface)),
+                "Reaching after the bump reveals only the contacted cabinet and completes the lesson");
+            Check(noise.EmittedCount == emitted && noise.ActivePulseCount == pulses && game.SoundsMade == sounds,
+                "Fingertip contact produces no echo, sound event or noise on the HUD");
+            if (!revealed) yield break;
+            var patch = new MaterialPropertyBlock();
+            var renderer = revealed.GetComponentInChildren<Renderer>();
+            renderer.GetPropertyBlock(patch);
+            float radius = patch.GetVector("_PatchCenter").w;
+            Check(renderer.enabled && radius > 0f && radius < .8f,
+                "The fabric outline is restricted to a small patch around the contact point");
+            yield return WaitFor(() => !revealed.IsRevealed && !player.IsReaching, 2f);
+            Check(HiddenSurface(revealed) && player.TactileTarget == "" && !player.IsReaching,
+                "The local touch outline and hand fade back into darkness on their own");
+
+            fixtures.Add("Staged on the Quiet Room's rear walkway with capture suppressed, then walked through its live exit.");
+            game.Creature.CatchSuppressed = true;
+            player.EnterLevel(room.Exit.position + new Vector3(-2.1f, 0, -.95f));
+            yield return WalkPath(room.Exit.position, true, 5f);
+            Check(game.State == SessionState.Transitioning && game.CompletedLevel == 5 && game.LoadingLevel == 6,
+                "Clearing the Quiet Room starts the sixth chapter transition");
+            yield return WaitFor(() => game.LevelNumber == 6 && game.State == SessionState.Playing, 3f);
+            Check(game.LevelNumber == 6 && game.State == SessionState.Playing,
+                "The Quiet Room's live exit enters Muffled Hall");
+        }
+
+        IEnumerator TestMuffledHall()
+        {
+            var room = game.Campaign.Room;
+            var guard = game.Creature;
+            var player = game.Player;
+            var noise = NoiseSystem.Instance;
+            bool hasRoute = FindPath(room.Spawn, room.FinalStaging, out var approach)
+                && approach.corners.Length > 2 && FindPath(room.FinalStaging, room.Exit.position, out _);
+            Vector3 probe = room.Spawn + Vector3.up * 1.25f + Vector3.right * 2.8f;
+            bool hitsCover = Physics.Raycast(probe, Vector3.forward, out var cover, 7f, 1, QueryTriggerInteraction.Ignore)
+                && cover.collider.name == "First acoustic baffle" && cover.collider.TryGetComponent<MeshRenderer>(out var mesh)
+                && mesh.enabled;
+            Check(hasRoute && hitsCover && room.GetComponentsInChildren<TouchableSurface>().Length == 0,
+                "Muffled Hall has a walkable route around solid echo-visible cover");
+            Check(guard && guard.Role == ListenerRole.ExitGuard && !game.Campaign.SecondCreature
+                && Vector3.Distance(guard.GuardPosition, room.Exit.position) < 3.5f
+                && game.Campaign.HintHeading == "MUFFLED HALL",
+                "Muffled Hall starts with a close-tap hint and one guard at the far exit");
+            int beforeTap = noise.EmittedCount;
+            player.TapCane();
+            Check(noise.EmittedCount == beforeTap + 1 && noise.ActivePulseCount > 0,
+                "A nearby cane tap still creates a ripple in Muffled Hall");
+
+            fixtures.Add("Staged behind Muffled Hall's last baffle. The player throws a real tin can and walks through the final exit while the guard inspects it, with capture active.");
+            player.EnterLevel(room.FinalStaging);
+            yield return null;
+            var can = NearestProp(room, null);
+            if (!Check(can && can.DisplayName == "Tin can" && ThrowToward(can, room.PrimaryLure),
+                "A reachable tin can can be thrown from the final baffle")) yield break;
+            yield return WaitFor(() => ImpactFrom(can).EventId > 0 && guard.IsLingeringAtDistraction, 5f);
+            int impactId = ImpactFrom(can).EventId;
+            if (!Check(impactId > 0 && guard.IsLingeringAtDistraction && guard.ClaimedNoiseEventId == impactId,
+                "The guard hears and inspects the real tin-can impact in the muffled hall")) yield break;
+            yield return WalkPath(room.Exit.position, false, 4f);
+            Check(game.LevelNumber == 6 && game.State == SessionState.Escaped,
+                "Walking through the live sixth-chapter exit completes the campaign");
+        }
+
+        static bool HiddenSurface(TouchableSurface surface)
+        {
+            return !surface.IsRevealed && Array.TrueForAll(surface.GetComponentsInChildren<Renderer>(), renderer => !renderer.enabled);
         }
 
         bool ThrowToward(ThrowableObject prop, Vector3 landing)

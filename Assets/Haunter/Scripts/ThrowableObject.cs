@@ -7,6 +7,8 @@ namespace Haunter
     public sealed class ThrowableObject : MonoBehaviour
     {
         internal const float NominalReleaseDistance = .7f;
+        const int ReleaseLayers = ~(1 << 9);
+        const float DropDistance = .6f;
         public string DisplayName = "FOUND OBJECT";
         public bool IsHeld { get; private set; }
         public Rigidbody Body { get { EnsureComponents(); return body; } }
@@ -79,48 +81,88 @@ namespace Haunter
         }
 
         int impactEventId;
-        public void Throw(Vector3 velocity) { Release(velocity); }
-        public void Drop() { Release(Vector3.down * .35f); }
 
-        void Release(Vector3 velocity)
+        public void Throw(Vector3 velocity)
         {
-            EnsureComponents();
             if (!IsHeld) return;
             Physics.SyncTransforms();
-            Vector3 position = transform.position;
-            if (carrierCamera != null)
+            if (TryGetThrowReleasePosition(out Vector3 position)) Release(position, velocity);
+        }
+
+        public void Drop()
+        {
+            if (!IsHeld) return;
+            Physics.SyncTransforms();
+            if (carrierCollider == null)
             {
-                Vector3 origin = carrierCamera.transform.position;
-                Vector3 forward = carrierCamera.transform.forward;
-                float distance = NominalReleaseDistance;
-                // The carried collider is disabled. Exclude only the player; walls and other props
-                // still shorten the release distance, so an object cannot be thrown through a wall.
-                if (Physics.SphereCast(origin, safeRadius, forward, out RaycastHit hit, distance,
-                    ~(1 << 9), QueryTriggerInteraction.Ignore)) distance = Mathf.Max(.02f, hit.distance - .04f);
-                // A shape cast can miss when its starting sphere overlaps a surface.
-                // A center ray still prevents release on the far side of that surface.
-                if (Physics.Raycast(origin, forward, out hit, distance, ~(1 << 9), QueryTriggerInteraction.Ignore))
-                    distance = Mathf.Max(0f, hit.distance - safeRadius - .04f);
-                position = origin + forward * distance;
-                if (Physics.CheckSphere(position, safeRadius, ~(1 << 9), QueryTriggerInteraction.Ignore))
-                {
-                    Vector3[] offsets = { Vector3.zero, -forward * .35f, carrierCamera.transform.right * .35f,
-                        -carrierCamera.transform.right * .35f, Vector3.down * .4f };
-                    bool foundSpace = false;
-                    foreach (Vector3 offset in offsets)
-                    {
-                        Vector3 candidate = origin + offset;
-                        if (Physics.CheckSphere(candidate, safeRadius, ~(1 << 9), QueryTriggerInteraction.Ignore)) continue;
-                        if (offset.sqrMagnitude > .001f && Physics.Raycast(origin, offset.normalized, offset.magnitude,
-                            ~(1 << 9), QueryTriggerInteraction.Ignore)) continue;
-                        position = candidate;
-                        foundSpace = true;
-                        break;
-                    }
-                    // Keep holding if no safe release position exists; retry after stepping back.
-                    if (!foundSpace) return;
-                }
+                Release(transform.position, Vector3.down * .35f);
+                return;
             }
+
+            Transform carrier = carrierCollider.transform;
+            Vector3 origin = carrier.position + Vector3.up * (safeRadius + .25f);
+            float distance = ClearReleaseDistance(origin, carrier.forward, DropDistance);
+            Vector3 forward = carrier.forward * distance;
+            if ((distance >= .35f && TryReleaseOffset(origin, forward, out Vector3 position))
+                || TryDropAtSide(origin, carrier.right, out position)
+                || TryDropAtSide(origin, -carrier.right, out position)
+                || TryReleaseOffset(origin, forward, out position))
+                Release(position, Vector3.down * .35f);
+        }
+
+        bool TryDropAtSide(Vector3 origin, Vector3 direction, out Vector3 position)
+        {
+            position = origin;
+            float distance = ClearReleaseDistance(origin, direction, DropDistance);
+            return distance >= .35f && TryReleaseOffset(origin, direction * distance, out position);
+        }
+
+        internal bool TryGetThrowReleasePosition(out Vector3 position)
+        {
+            position = transform.position;
+            if (!IsHeld) return false;
+            if (carrierCamera == null) return true;
+
+            Transform view = carrierCamera.transform;
+            Vector3 origin = view.position;
+            Vector3 forward = view.forward;
+            float distance = ClearReleaseDistance(origin, forward, NominalReleaseDistance);
+            // If the release point is blocked, keep the prop on the carrier's side of the obstacle.
+            return TryReleaseOffset(origin, forward * distance, out position)
+                || TryReleaseOffset(origin, Vector3.zero, out position)
+                || TryReleaseOffset(origin, -forward * .35f, out position)
+                || TryReleaseOffset(origin, view.right * .35f, out position)
+                || TryReleaseOffset(origin, -view.right * .35f, out position)
+                || TryReleaseOffset(origin, Vector3.down * .4f, out position);
+        }
+
+        float ClearReleaseDistance(Vector3 origin, Vector3 direction, float distance)
+        {
+            if (Physics.SphereCast(origin, safeRadius, direction, out RaycastHit hit, distance,
+                ReleaseLayers, QueryTriggerInteraction.Ignore)) distance = Mathf.Max(.02f, hit.distance - .04f);
+            // A sphere sweep may start overlapped. Stop a center ray from crossing that surface.
+            if (Physics.Raycast(origin, direction, out hit, distance, ReleaseLayers, QueryTriggerInteraction.Ignore))
+                distance = Mathf.Max(0f, hit.distance - safeRadius - .04f);
+            return distance;
+        }
+
+        bool TryReleaseOffset(Vector3 origin, Vector3 offset, out Vector3 position)
+        {
+            position = origin + offset;
+            if (Physics.CheckSphere(position, safeRadius, ReleaseLayers, QueryTriggerInteraction.Ignore)) return false;
+            return offset.sqrMagnitude <= .001f || !Physics.Raycast(origin, offset.normalized, offset.magnitude,
+                ReleaseLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        internal bool SweepFlight(Vector3 from, Vector3 to, out RaycastHit hit)
+        {
+            Vector3 step = to - from;
+            return Physics.SphereCast(from, safeRadius, step.normalized, out hit, step.magnitude,
+                ReleaseLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        void Release(Vector3 position, Vector3 velocity)
+        {
             Quaternion releaseRotation = transform.rotation;
             transform.SetParent(roomParent, true);
             // Viewmodel pullback scales only its presentation; physics retains its original size.

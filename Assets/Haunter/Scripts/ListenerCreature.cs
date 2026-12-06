@@ -7,7 +7,7 @@ namespace Haunter
 {
     public enum ListenerRole { ExitGuard, Roamer }
 
-    /// <summary>Acts on audible evidence and returns to its assigned route or exit.</summary>
+    /// <summary>Investigates the available evidence and returns to its assigned route or exit.</summary>
     [RequireComponent(typeof(NavMeshAgent))]
     public sealed class ListenerCreature : MonoBehaviour
     {
@@ -28,8 +28,14 @@ namespace Haunter
         public int RemainingSteps { get; private set; }
         public Vector3 TargetPosition { get; private set; }
         public Vector3 GuardPosition { get; private set; }
-        public float ChaseSpeed => movementSpeed;
+        public float ChaseSpeed => gameMode == HaunterMode.Daredevil ? 3.6f : movementSpeed;
         public bool IsInvestigating => mode == Behavior.Investigating || IsCommittedToDistraction;
+        public bool IsInvestigatingPlayer => mode == Behavior.Investigating && heardPlayer;
+        public bool IsPursuingBySight => mode == Behavior.VisualPursuit;
+        public bool IsSearchingBySight => mode == Behavior.VisualSearch;
+        public bool HasUnobstructedSight { get; private set; }
+        public Vector3 LastSeenPosition { get; private set; }
+        public bool IsReturningToRole => mode == Behavior.Returning;
         public bool IsCommittedToDistraction => mode == Behavior.DistractionApproach || mode == Behavior.DistractionLinger;
         public bool IsLingeringAtDistraction => mode == Behavior.DistractionLinger;
         public float DistractionTimeRemaining => IsLingeringAtDistraction ? Mathf.Max(0, listenRemaining) : 0;
@@ -61,8 +67,18 @@ namespace Haunter
             }
         }
 
-        enum Behavior { Guarding, Patrolling, Investigating, DistractionApproach, DistractionLinger, Returning }
+        enum Behavior { Guarding, Patrolling, Investigating, DistractionApproach, DistractionLinger, Returning,
+            VisualPursuit, VisualSearch }
         Behavior mode;
+        HaunterMode gameMode;
+        Renderer[] creatureRenderers;
+        NavMeshPath sightPath;
+        float sightStartedAt = -1f;
+        float visionPathAt;
+        float visualSearchEndsAt;
+        Vector3 visualSearchFacing;
+        float nextGuardSweepAt;
+        int guardSide = -1;
         Vector3 distractionDestination;
         float distractionTravelDeadline;
         float listenRemaining;
@@ -70,6 +86,7 @@ namespace Haunter
         float approachListening;
         float heardAt;
         float heardConfidence;
+        bool heardPlayer;
         float patrolRetryAt;
         bool navigationStarted;
         bool scriptedInspection;
@@ -82,6 +99,12 @@ namespace Haunter
         const int RememberedEvents = 256;
         const float PatrolSpeed = 2.45f;
         const float RouteRetryDelay = .65f;
+        const float SightHold = .35f;
+        const float VisualSearchSeconds = 3f;
+        const float VisionRouteInterval = .22f;
+        const float UltraRevealRange = 8f;
+        static readonly int UltraCreature = Shader.PropertyToID("_UltraCreature");
+        static readonly int CreatureSurface = Shader.PropertyToID("_HaunterCreature");
         static readonly List<ListenerCreature> listeners = new List<ListenerCreature>(2);
         static readonly HashSet<int> resolvedEvents = new HashSet<int>();
         static readonly Queue<int> recentEvents = new Queue<int>(RememberedEvents);
@@ -145,6 +168,40 @@ namespace Haunter
             AnimateLegs(0);
         }
 
+        public void ConfigureMode(HaunterMode selectedMode)
+        {
+            gameMode = selectedMode;
+            sightStartedAt = -1f;
+            HasUnobstructedSight = false;
+            creatureRenderers ??= GetComponentsInChildren<Renderer>(true);
+            var properties = new MaterialPropertyBlock();
+            foreach (var surface in creatureRenderers)
+            {
+                if (!surface) continue;
+                surface.GetPropertyBlock(properties);
+                properties.SetFloat(CreatureSurface, 1f);
+                properties.SetFloat(UltraCreature, gameMode == HaunterMode.UltraHard ? 1f : 0f);
+                surface.SetPropertyBlock(properties);
+                surface.forceRenderingOff = false;
+            }
+            UpdateCreatureVisibility();
+        }
+
+        void LateUpdate()
+        {
+            if (gameMode == HaunterMode.UltraHard) UpdateCreatureVisibility();
+        }
+
+        void UpdateCreatureVisibility()
+        {
+            var view = GameSession.Instance?.Player?.ViewCamera;
+            if (gameMode != HaunterMode.UltraHard || !view || creatureRenderers == null) return;
+            Vector3 eye = view.transform.position;
+            // Remove distant depth silhouettes as well as their direct echo masks.
+            foreach (var surface in creatureRenderers)
+                if (surface) surface.forceRenderingOff = surface.bounds.SqrDistance(eye) >= UltraRevealRange * UltraRevealRange;
+        }
+
         private Transform Make(string name, PrimitiveType type, Vector3 position, Vector3 scale, Material material)
         {
             var obj = PrototypeWorld.Primitive(name, type, transform, position, scale, material, false);
@@ -158,7 +215,7 @@ namespace Haunter
             agent.radius = .55f;
             agent.height = 1.6f;
             agent.baseOffset = 0;
-            agent.speed = movementSpeed;
+            agent.speed = ChaseSpeed;
             agent.acceleration = 24;
             agent.angularSpeed = 0;
             agent.updateRotation = false;
@@ -281,6 +338,7 @@ namespace Haunter
             if (!agent.SetPath(path)) return false;
             TargetPosition = target;
             mode = Behavior.Investigating;
+            heardPlayer = true;
             RemainingSteps = 100;
             listenRemaining = 0;
             approachListening = 0;
@@ -288,7 +346,7 @@ namespace Haunter
             pawClock = 0;
             stalledTime = 0;
             idleClock = 0;
-            agent.speed = movementSpeed;
+            agent.speed = ChaseSpeed;
             agent.isStopped = false;
             return true;
         }
@@ -297,7 +355,7 @@ namespace Haunter
         {
             if (agent == null || !agent.isOnNavMesh || !TrySoundPath(target, out var path)) return false;
             var evidence = new NoiseEvent { Position = target, OriginalPosition = target, Confidence = 1f, Kind = NoiseKind.Impact };
-            return AcceptNoise(evidence, path, charge ? movementSpeed : PatrolSpeed, scripted: true);
+            return AcceptNoise(evidence, path, charge ? ChaseSpeed : PatrolSpeed, scripted: true);
         }
 
         public void ReleaseTutorialControl(bool returnToExit)
@@ -330,7 +388,7 @@ namespace Haunter
                 bestPath = path;
                 bestCost = cost;
             }
-            if (best == null || !best.AcceptNoise(noise, bestPath, best.movementSpeed) || noise.EventId <= 0) return;
+            if (best == null || !best.AcceptNoise(noise, bestPath, best.ChaseSpeed) || noise.EventId <= 0) return;
 
             // Completion releases the live claim but echoes and bounces from that same
             // event cannot open another claim. Keep the bounded history for delayed arrivals.
@@ -344,6 +402,12 @@ namespace Haunter
             if (TutorialImpactSource != null && (noise.Kind != NoiseKind.Impact || noise.Source != TutorialImpactSource)) return false;
             if (TutorialHold || TutorialHearingSuppressed || IsCommittedToDistraction || !agent.isOnNavMesh) return false;
             if (noise.Source == gameObject || (noise.Source != null && noise.Source.transform.IsChildOf(transform))) return false;
+            if (IsPursuingBySight || IsSearchingBySight)
+            {
+                // Once sight is broken, only an actual prop impact can redirect the search.
+                if (noise.Kind != NoiseKind.Impact || !noise.Source || !noise.Source.TryGetComponent<ThrowableObject>(out _)
+                    || SeesPlayer(GameSession.Instance.Player)) return false;
+            }
             if (noise.Kind != NoiseKind.Impact && NoiseConfidence(noise) < .55f && Time.time - heardAt < .75f && HasHeardSound)
                 return false;
             return Vector3.Distance(transform.position, noise.Position) <= HearingRange(noise.Kind, noise.Loudness);
@@ -361,6 +425,7 @@ namespace Haunter
             LastHeardPosition = noise.Position;
             LastHeardOrigin = noise.EventId > 0 ? noise.OriginalPosition : noise.Position;
             LastHeardReflection = noise.IsReflection;
+            heardPlayer = noise.Kind != NoiseKind.Impact && player && noise.Source == player.gameObject;
             heardAt = Time.time;
             heardConfidence = NoiseConfidence(noise);
             approachListening = heardConfidence < .65f ? Mathf.Lerp(.85f, .2f, heardConfidence) : 0f;
@@ -370,6 +435,7 @@ namespace Haunter
                 // A real lure can interrupt a fresh player pursuit. Its travel is path-based,
                 // not a few pawsteps that might stop short of the landing location.
                 mode = Behavior.DistractionApproach;
+                sightStartedAt = -1f;
                 RemainingSteps = 0;
                 var corners = path.corners;
                 distractionDestination = corners.Length > 0 ? corners[corners.Length - 1] : transform.position;
@@ -426,14 +492,19 @@ namespace Haunter
         private void Update()
         {
             if (agent == null || !agent.isOnNavMesh) return;
-            if (TutorialHold || Time.timeScale <= 0f || GameSession.Instance == null
-                || GameSession.Instance.State != SessionState.Playing)
+            var session = GameSession.Instance;
+            if (TutorialHold || Time.timeScale <= 0f || !session || session.State != SessionState.Playing)
             {
+                HasUnobstructedSight = false;
+                sightStartedAt = -1f;
                 agent.isStopped = true;
                 return;
             }
 
-            if (approachListening > 0f)
+            UpdateSight(session);
+            if (IsPursuingBySight || IsSearchingBySight)
+                MoveBySight();
+            else if (approachListening > 0f)
             {
                 approachListening = Mathf.Max(0f, approachListening - Time.deltaTime);
                 agent.isStopped = true;
@@ -447,10 +518,96 @@ namespace Haunter
                 UpdateRoute();
             else UpdateGuard();
 
-            if (!agent.isStopped) Face(agent.desiredVelocity, 10f);
+            if (!agent.isStopped && !IsPursuingBySight && !UsesDoorSweep) Face(agent.desiredVelocity, 10f);
             if (agent.velocity.sqrMagnitude > .025f) gaitClock += Time.deltaTime;
-            AnimateLegs(agent.velocity.magnitude / movementSpeed);
+            AnimateLegs(agent.velocity.magnitude / ChaseSpeed);
             CheckCatch();
+        }
+
+        void UpdateSight(GameSession session)
+        {
+            if (gameMode == HaunterMode.Classic) return;
+            bool freeToWatch = !(session.Tutorial && session.Tutorial.Active) && !CatchSuppressed
+                && !TutorialHearingSuppressed && !(scriptedInspection && IsCommittedToDistraction);
+            HasUnobstructedSight = freeToWatch && SeesPlayer(session.Player);
+            if (HasUnobstructedSight)
+            {
+                if (sightStartedAt < 0f) sightStartedAt = Time.time;
+                if (!IsPursuingBySight && Time.time - sightStartedAt < SightHold) return;
+                if (!IsPursuingBySight)
+                {
+                    mode = Behavior.VisualPursuit;
+                    agent.ResetPath();
+                    agent.speed = ChaseSpeed;
+                    approachListening = 0f;
+                    listenRemaining = 0f;
+                    RemainingSteps = 0;
+                    ClaimedNoiseEventId = 0;
+                    scriptedInspection = false;
+                    pawClock = stalledTime = 0f;
+                    visionPathAt = Time.time;
+                }
+                LastSeenPosition = player.position;
+                TargetPosition = LastSeenPosition;
+                if (Time.time < visionPathAt) return;
+                visionPathAt = Time.time + VisionRouteInterval;
+                SetVisualPath(LastSeenPosition);
+                return;
+            }
+
+            sightStartedAt = -1f;
+            if (!IsPursuingBySight) return;
+            mode = Behavior.VisualSearch;
+            visualSearchEndsAt = Time.time + VisualSearchSeconds;
+            visualSearchFacing = transform.forward;
+            agent.ResetPath();
+            SetVisualPath(LastSeenPosition);
+        }
+
+        bool SeesPlayer(PlayerController target)
+        {
+            if (!player || !target) return false;
+            bool crouched = target.IsCrouching;
+            Vector3 eye = transform.position + Vector3.up * 1.15f;
+            Vector3 chest = player.position + Vector3.up * (crouched ? .72f : 1.12f);
+            Vector3 offset = chest - eye;
+            float range = crouched ? 9f : 14f;
+            if (offset.sqrMagnitude > range * range) return false;
+            offset.y = 0f;
+            // A 120-degree cone extends sixty degrees to either side of forward.
+            if (Vector3.Dot(transform.forward, offset) < offset.magnitude * .5f) return false;
+            return !Physics.Linecast(eye, chest, 1, QueryTriggerInteraction.Ignore);
+        }
+
+        void SetVisualPath(Vector3 point)
+        {
+            sightPath ??= new NavMeshPath();
+            if (NavMesh.SamplePosition(point, out var hit, 1.15f, NavMesh.AllAreas)
+                && agent.CalculatePath(hit.position, sightPath) && sightPath.status == NavMeshPathStatus.PathComplete
+                && agent.SetPath(sightPath))
+                agent.isStopped = false;
+        }
+
+        void MoveBySight()
+        {
+            if (IsSearchingBySight && Time.time >= visualSearchEndsAt)
+            {
+                ReturnToRole();
+                return;
+            }
+            if (agent.pathPending || (agent.hasPath && agent.remainingDistance > agent.stoppingDistance + .08f))
+            {
+                agent.isStopped = false;
+                TrackPawsteps(.62f);
+            }
+            else agent.isStopped = true;
+
+            if (IsPursuingBySight) Face(LastSeenPosition - transform.position, 14f);
+            else if (agent.isStopped)
+            {
+                float glance = Mathf.Sin((VisualSearchSeconds + Time.time - visualSearchEndsAt) * 3.2f) * 45f;
+                Face(Quaternion.AngleAxis(glance, Vector3.up) * visualSearchFacing, 4f);
+            }
         }
 
         void UpdateApproach()
@@ -549,12 +706,18 @@ namespace Haunter
                 agent.isStopped = true;
                 agent.ResetPath();
                 idleClock = 0;
+                nextGuardSweepAt = Time.time + 1.2f;
             }
             else ReturnToRole();
         }
 
         void UpdateGuard()
         {
+            if (UsesDoorSweep)
+            {
+                SweepDoorApproach();
+                return;
+            }
             agent.isStopped = true;
             if (Vector3.Distance(transform.position, GuardPosition) > .9f) ReturnToRole();
             idleClock += Time.deltaTime;
@@ -564,6 +727,39 @@ namespace Haunter
                 Pawfall(pawOrder[nextPaw++ % 4], .34f);
             }
             Face(Vector3.back, 2f);
+        }
+
+        bool UsesDoorSweep => gameMode == HaunterMode.Daredevil && Role == ListenerRole.ExitGuard
+            && mode == Behavior.Guarding && !(GameSession.Instance.Tutorial && GameSession.Instance.Tutorial.Active);
+
+        void SweepDoorApproach()
+        {
+            var exit = GameSession.Instance.Exit;
+            Vector3 approach = exit ? GuardPosition - exit.position : Vector3.back;
+            approach.y = 0f;
+            if (approach.sqrMagnitude < .1f) approach = Vector3.back;
+            Vector3 flank = Vector3.Cross(Vector3.up, approach.normalized);
+            if (agent.pathPending || (agent.hasPath && agent.remainingDistance > .55f && stalledTime < 1.5f))
+            {
+                agent.isStopped = false;
+                TrackPawsteps(.42f);
+            }
+            else
+            {
+                agent.isStopped = true;
+                if (Time.time >= nextGuardSweepAt)
+                {
+                    guardSide = -guardSide;
+                    nextGuardSweepAt = Time.time + 2.6f;
+                    Vector3 post = GuardPosition + flank * (guardSide * 1.55f);
+                    if (TryWaypointPath(post, out var path) && PathDistance(path, transform.position) <= 4.5f)
+                    {
+                        agent.speed = PatrolSpeed;
+                        SetRoute(path);
+                    }
+                }
+            }
+            Face(Quaternion.AngleAxis(guardSide * 28f + Mathf.Sin(Time.time * 1.55f) * 17f, Vector3.up) * approach, 4f);
         }
 
         bool TrackPawsteps(float loudness)
@@ -615,7 +811,7 @@ namespace Haunter
             pawClock = 0;
             stalledTime = 0;
             mode = Behavior.Returning;
-            agent.speed = returnSpeed;
+            agent.speed = Mathf.Min(returnSpeed, ChaseSpeed);
             if (Role == ListenerRole.ExitGuard && TrySoundPath(GuardPosition, out var guardPath))
             {
                 if (SetRoute(guardPath)) return;

@@ -101,6 +101,35 @@ test('cane press is a one-shot pulse, with no synthetic-click duplicate', () => 
   get('touch-cane').emit('pointerup'); get('touch-cane').emit('click'); assert.equal(api.buttons(), 0);
 });
 
+test('feel emits one reach pulse during exploration and stays unavailable in tutorial, scan and pause', () => {
+  const { api, get } = boot();
+  const feel = get('touch-feel');
+  api.update(1, 17, 0, 0, 0, 1, 1, 1);
+  assert.equal(feel.hidden, true);
+  feel.emit('pointerdown');
+  assert.equal(api.buttons(), 0);
+
+  for (const level of [1, 4, 5]) {
+    api.update(1, 1023, 0, 0, 0, level === 4 ? 4 : 0, 1, level);
+    assert.equal(feel.hidden, false);
+    if (level === 4) assert.equal(get('touch-scan').hidden, false);
+    feel.emit('pointerdown');
+    assert.equal(api.buttons(), 1024);
+    feel.emit('pointerup');
+    feel.emit('click');
+    assert.equal(api.buttons(), 0);
+  }
+
+  api.update(1, 1023, 0, 0, 0, 12, 1, 4);
+  assert.equal(feel.hidden, true);
+  feel.emit('pointerdown');
+  assert.equal(api.buttons(), 0);
+  api.update(2, 1023, 0, 0, 0, 0, 1, 5);
+  assert.equal(feel.hidden, true);
+  feel.emit('pointerdown');
+  assert.equal(api.buttons(), 0);
+});
+
 test('maze scan is a one-shot control available in the maze between scans', () => {
   const { api, get } = boot();
   const scan = get('touch-scan');
@@ -181,7 +210,57 @@ test('pause clears held inputs and shows large resume controls', () => {
   api.update(2, 511, 1, 0, 0);
   assert.equal(api.buttons(), 0); assert.equal(get('touch-controls').hidden, true);
   assert.equal(get('touch-menu').hidden, false); assert.equal(get('touch-resume').hidden, false);
-  api.update(1, 511, 1, 0, 0); assert.equal(api.buttons(), 0);
+  api.update(1, 511, 1, 0, 0); assert.equal(api.buttons(), 32);
+});
+
+test('resuming touch play restores the crouch toggle and restarting clears it', () => {
+  const { api, get } = boot();
+  api.update(1, 511, 0, 0, 0);
+  get('touch-crouch').emit('pointerdown');
+  get('touch-crouch').emit('pointerup');
+  api.reset(); // Unity resets transient inputs when the cursor is released for pause.
+  api.update(2, 511, 0, 0, 0);
+  assert.equal(api.buttons(), 0);
+  get('touch-distortion').emit('click');
+  get('touch-resume').emit('click');
+  api.reset();
+  api.update(1, 511, 0, 0, 0);
+  assert.equal(api.buttons(), 32);
+  assert.equal(get('touch-crouch').textContent, 'Crouch: ON');
+
+  api.update(2, 511, 0, 0, 0);
+  get('touch-restart').emit('click');
+  api.update(1, 511, 0, 0, 0);
+  assert.equal(api.buttons(), 0);
+});
+
+test('touch action buttons support keyboard activation without replaying pointer clicks', () => {
+  const { api, get } = boot();
+  api.update(1, 511, 1, 0, 0);
+  const cane = get('touch-cane');
+  cane.emit('click', { detail: 0 });
+  assert.equal(api.buttons(), 1);
+  for (const key of ['Enter', ' ']) {
+    cane.emit('keydown', { key, repeat: false });
+    assert.equal(api.buttons(), 1);
+    cane.emit('keydown', { key, repeat: true });
+    cane.emit('keyup', { key });
+    assert.equal(api.buttons(), 0);
+  }
+  cane.emit('pointerdown');
+  cane.emit('pointerup');
+  cane.emit('click', { detail: 1 });
+  assert.equal(api.buttons(), 1);
+  assert.equal(api.buttons(), 0);
+
+  const throwing = get('touch-throw');
+  throwing.emit('keydown', { key: ' ', repeat: false });
+  assert.equal(api.buttons(), 8);
+  throwing.emit('keyup', { key: ' ' });
+  assert.equal(api.buttons(), 16);
+  throwing.emit('keydown', { key: 'Enter', repeat: false });
+  throwing.emit('blur');
+  assert.equal(api.buttons(), 256);
 });
 
 test('window backgrounding pauses once and retains canceled throw across both browser events', () => {
@@ -259,4 +338,34 @@ test('unsupported fullscreen uses an escapable full-frame layout, preserving the
   get('exit-expanded').emit('click');
   assert.equal(get('player-frame').classList.contains('game-expanded'), false);
   assert.equal(JSON.stringify(window.lastScroll), '[0,72]');
+});
+
+test('Escape during expanded touch play leaves the view in place for Unity to pause', async () => {
+  const { api, get, window } = boot();
+  await api.enterFullscreen();
+  api.update(1, 511, 0, 0, 0);
+  window.emit('keydown', { key: 'Escape' });
+  assert.equal(get('player-frame').classList.contains('game-expanded'), true);
+  api.update(2, 511, 0, 0, 0);
+  window.emit('keydown', { key: 'Escape' });
+  assert.equal(get('player-frame').classList.contains('game-expanded'), false);
+});
+
+test('title mode selection reports the active mode and mode checkpoint and launches chapter six', () => {
+  const { api, get, messages } = boot();
+  api.update(0, 0, 0, 0, 0, 0, 1, 1, 0);
+  assert.equal(get('touch-mode-classic').attributes['aria-pressed'], 'true');
+  get('touch-mode-daredevil').emit('click');
+  assert.deepEqual(messages.at(-1), ['Haunter browser bridge', 'TouchMenuAction', 'mode-daredevil']);
+  api.update(0, 0, 0, 0, 0, 0, 6, 1, 1);
+  assert.equal(get('touch-mode-daredevil').attributes['aria-pressed'], 'true');
+  assert.equal(get('touch-mode-classic').attributes['aria-pressed'], 'false');
+  assert.equal(get('touch-begin').textContent, 'Continue · Muffled Hall');
+  get('touch-level-6').emit('click');
+  assert.deepEqual(messages.at(-1), ['Haunter browser bridge', 'TouchMenuAction', 'level-6']);
+  api.update(2, 0, 0, 0, 0, 0, 6, 6, 1);
+  assert.equal(get('touch-modes').hidden, true);
+  const previous = messages.length;
+  get('touch-mode-ultra-hard').emit('click');
+  assert.equal(messages.length, previous);
 });

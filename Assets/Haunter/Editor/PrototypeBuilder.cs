@@ -47,7 +47,7 @@ namespace Haunter.Editor
             EnsureProceduralAudio();
             PlayerSettings.companyName = "Haunter Prototype";
             PlayerSettings.productName = "Haunter in the Dark";
-            PlayerSettings.bundleVersion = "0.7.0";
+            PlayerSettings.bundleVersion = "0.9.1";
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 720;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -89,6 +89,7 @@ namespace Haunter.Editor
                 WriteWave(path, AtmosphereSamples(i, sampleRate), sampleRate);
                 created = true;
             }
+            if (OrchestralScore.EnsureAssets(folder, sampleRate, WriteWave)) created = true;
             if (created) AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }
 

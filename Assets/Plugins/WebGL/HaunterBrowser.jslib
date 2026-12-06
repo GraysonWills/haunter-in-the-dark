@@ -14,8 +14,8 @@ mergeInto(LibraryManager.library, {
   Haunter_ResetTouchInput: function () {
     if (window.haunterTouch) window.haunterTouch.reset();
   },
-  Haunter_UpdateTouchState: function (state, actions, held, nearby, charge, menuFlags, checkpoint, level) {
-    if (window.haunterTouch) window.haunterTouch.update(state, actions, held, nearby, charge, menuFlags, checkpoint, level);
+  Haunter_UpdateTouchState: function (state, actions, held, nearby, charge, menuFlags, checkpoint, level, gameMode) {
+    if (window.haunterTouch) window.haunterTouch.update(state, actions, held, nearby, charge, menuFlags, checkpoint, level, gameMode);
   },
   Haunter_UpdateTouchTutorial: function (heading, instruction, frozen) {
     if (window.haunterTouch) window.haunterTouch.updateTutorial(UTF8ToString(heading), UTF8ToString(instruction), frozen !== 0);
@@ -32,7 +32,7 @@ mergeInto(LibraryManager.library, {
   Haunter_PreviewLevel: function () {
     var query = new URLSearchParams(window.location.search);
     var level = Number(query.get("level"));
-    return query.get("debug") === "1" && level >= 2 && level <= 4 && level % 1 === 0 ? level : 0;
+    return query.get("debug") === "1" && level >= 2 && level <= 6 && level % 1 === 0 ? level : 0;
   },
   Haunter_ObserverRequested: function () {
     var query = new URLSearchParams(window.location.search);

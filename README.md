@@ -1,20 +1,30 @@
 # Haunter in the Dark
 
-A playable first-person Unity horror concept. Sound is your only sight: footsteps, cane taps, thrown objects and the creature's paws send expanding waves across a black world, briefly revealing white outlines.
+A playable first-person Unity horror concept. Footsteps, cane taps, thrown objects and the creature's paws send expanding waves across a black world, briefly revealing white outlines.
 
 **[Play in your browser](https://graysonwills.github.io/haunter-in-the-dark/)** · [Download for Windows](https://github.com/GraysonWills/haunter-in-the-dark/releases/latest/download/HaunterInTheDark-Windows.zip) · [Release notes and source downloads](https://github.com/GraysonWills/haunter-in-the-dark/releases/latest)
 
-## Four-level release
+## Campaign
 
-In v0.7.0, walk into the courtyard to trigger the collapse, then backtrack to the side stairs. In the ballroom, try the opening cane tap and use the gaps between the furniture. The final maze starts with an overhead echo so you can orient yourself before moving.
+In the courtyard, walk toward the crossing to trigger the collapse, then backtrack to the side stairs. In the ballroom, try the opening cane tap and use the gaps between the furniture. The maze starts with an overhead echo so you can orient yourself before moving.
 
-Choose any of the four levels from the title screen. Clearing a level saves the farthest entrance you reached on this device or browser. **Continue** opens that checkpoint and **Retry** restarts the current level. The transition screen names the level you cleared and the area you're entering.
+Choose a level from the title screen. Clearing a level saves the farthest entrance you reached on this device or browser. **Continue** opens that checkpoint and **Retry** restarts the current level. The transition screen names the level you cleared and the area you're entering.
+
+The fifth level is the **Quiet Room**. Tap the cane as you enter and walk forward. The wrapped furniture blocks your path without an echo. During exploration, press **G** or tap **Feel** when you're within reach to briefly trace the surface of nearby furniture, walls, or objects. Reaching is silent and becomes available after the guided opening.
+
+A quiet ambient bed plays during the game. An original orchestral score swells when a creature hears you, eases when it investigates an object and resolves as it returns to guard the door.
 
 On the pause menu, **Reduce distortion** softens the ballroom's overlapping outlines. It leaves collisions, reach and routes fixed. The [expansion design](docs/EXPANSION-DESIGN.md) includes the maps, encounter walkthroughs, and research.
 
-Hold Throw to fill the ring around the crosshair and draw the object back. The arc shows the intended throw, including behind unseen obstacles. Tap the cane while charging to reveal nearby surfaces before releasing. The object can still hit walls and furniture.
+Hold Throw to fill the ring around the crosshair and draw the object back. The arc shows the intended throw through areas you can't see. In Daredevil, it ends at the impact point if a visible wall blocks the throw. Tap the cane while charging to reveal nearby surfaces before releasing.
 
 ![A cane ripple reveals white outlines across the dark room](docs/evidence/03-cane-ripple.png)
+
+## Game modes and Muffled Hall
+
+Choose **Classic**, **Daredevil**, or **Ultra Hard** at the title screen, then start or select a chapter. Each mode keeps its own checkpoint. Daredevil gives you continuous red vision and a slower sighted guard. In Ultra Hard, the creature can see you, its paws are quieter, and its echo outline only appears up close. Break line of sight behind a solid wall, then throw a tin can to draw it away.
+
+**Muffled Hall** follows the Quiet Room in all three modes. Its short, faint echoes reward close cane taps. Echoes also fade with distance throughout the campaign.
 
 ## Play in your browser
 
@@ -33,7 +43,7 @@ Use the **Touch controls** toggle before starting or while paused to choose the 
 
 This download is a **Windows 64-bit desktop build**; Unity is not needed to play. GitHub's **Code → Download ZIP** contains the Unity source project, not the playable Windows build.
 
-The browser and Windows releases include all four levels and the updated throw guide. Browser touch controls work alongside keyboard and mouse.
+Browser touch controls work alongside keyboard and mouse.
 
 ## Controls and objective
 
@@ -41,6 +51,7 @@ The browser and Windows releases include all four levels and the updated throw g
 |---|---|---|
 | Move / look | WASD / mouse | WASD / mouse |
 | Tap your cane | Space or right mouse | Space or right mouse |
+| Feel a nearby surface | G | G |
 | Crouch and move quietly | Hold either Shift key or C | Hold Ctrl or C |
 | Sprint with louder footsteps | Hold R | Hold Shift |
 | Pick up an object / use the exit | E | E |
@@ -49,7 +60,7 @@ The browser and Windows releases include all four levels and the updated throw g
 | Pause and release the cursor | Esc | Esc |
 | Resume | Enter or click Resume | Esc or click Resume |
 | Retry after being caught | R | R |
-| Replay the overhead scan in the final maze | M | M |
+| Replay the overhead scan in the maze | M | M |
 | Skip the guided opening | T, or the pause-menu button | T, or the pause-menu button |
 
 In the browser, **Shift + W** moves forward quietly and **R + W** sprints. Ctrl is not a browser movement binding, so crouching does not require the Ctrl + W tab-closing shortcut. Close the browser tab to leave the web game, or use Alt + F4 for the Windows player.
@@ -61,13 +72,14 @@ In the browser, **Shift + W** moves forward quietly and **R + W** sprints. Ctrl 
 | Move | Drag the left stick |
 | Look | Drag an empty part of the game view |
 | Tap your cane | Tap **Cane** |
+| Feel a nearby surface | Tap **Feel** |
 | Pick up an object / use the exit | Tap **Pick up** / **Exit** when available |
 | Charge and throw | Hold **Throw**, then release |
 | Drop the held object | Tap **Drop** |
 | Crouch and move quietly | Tap **Crouch** to toggle it on or off |
 | Sprint | Hold **Sprint** while moving |
 | Pause / resume | Tap **Pause**, then **Resume** |
-| Replay the final maze scan | Tap **Maze scan** |
+| Replay the maze scan | Tap **Maze scan** |
 | Skip the guided opening | Use **Skip tutorial** on the title screen, or **Pause → Skip tutorial & resume** |
 
 Movement, looking and action buttons support simultaneous touches. The tutorial enables only the controls needed for its current step. Leaving the page pauses the game and clears held inputs; an interrupted throw is canceled instead of releasing the object.
@@ -78,7 +90,7 @@ Each new run teaches the controls inside the encounter. Tap the cane, watch the 
 
 The pickup and throw instructions lock movement and looking, and wait as long as you need. Prompts adapt to touch or keyboard/mouse input. Pausing preserves the frozen step. **T** skips the tutorial with a keyboard; the title screen offers **Play without tutorial** for desktop input or **Skip tutorial** for touch input, and the pause menu has **Skip tutorial & resume**. Completing or skipping applies to the current run only: retrying after death starts the guided opening again. The character's reaction is shown as an on-screen caption.
 
-The arrow at the top points toward the exit. The creature guards that door and runs faster than your sprint. Crouching reduces how far it hears your steps. A nearby thrown-object impact can interrupt its pursuit of you. Once distracted, it commits to that impact area, reaches it, and investigates for **five full seconds** before returning to the exit. Footsteps, cane taps, other objects and repeated bounces cannot redirect it or restart that timer during the approach or linger. Its own paw sounds reveal the room without attracting it to itself. There are 32 cans, bottles and stones; held props keep their outlines visible.
+The arrow at the top points toward the exit. The creature guards that door. In Classic and Ultra Hard, it can outrun your sprint. Crouching reduces how far it hears your steps. A nearby thrown-object impact can interrupt its pursuit of you. Once distracted, it commits to that impact area, reaches it, and investigates for **five full seconds** before returning to the exit. Footsteps, cane taps, other objects and repeated bounces cannot redirect it or restart that timer during the approach or linger. Its own paw sounds reveal the room without attracting it to itself. There are 32 cans, bottles and stones; held props keep their outlines visible.
 
 Version 0.3 reduces hearing and makes distractions reliable: approximately **18 m walking**, **28 m sprinting**, **5 m crouching**, **12.6 m for a cane tap**, and **up to 8 m for object impacts**. Creature chase speed remains **5.8 m/s**, return speed **4.8 m/s**, player sprint **4.4 m/s**. It pursues heard positions rather than secretly tracking a silent player. A distraction's five-second timer starts on arrival at a reachable point beside the impact, including an impact on furniture; it is not consumed while walking there. After that interval it resumes guarding and can hear new sounds again. Walking directly into the creature is still dangerous while it is distracted.
 

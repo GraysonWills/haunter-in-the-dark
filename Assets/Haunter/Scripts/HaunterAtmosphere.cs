@@ -2,17 +2,29 @@ using UnityEngine;
 
 namespace Haunter
 {
+    /// <summary>Plays non-spatial score independently of the gameplay echoes.</summary>
     public sealed class HaunterAtmosphere : MonoBehaviour
     {
-        static readonly string[] Rooms = { "Archive", "Courtyard", "Ballroom", "Maze" };
-        static readonly string[] Moods = { "Suspicion", "Investigation", "Pursuit", "Release" };
-        readonly AudioClip[] cues = new AudioClip[Moods.Length];
+        public enum Cue { None, Return, Diversion, PlayerAlert, Door, Escape }
+
+        static readonly string[] RoomLoops = { "Archive", "Courtyard", "Ballroom", "Maze", "Stillroom", "Stillroom" };
+        static readonly string[] CueFiles = { "", "ScoreReturn", "ScoreRelief", "ScoreFear", "ScoreDoor", "ScoreEscape" };
+        static readonly float[] CueGains = { 0f, .21f, .26f, .28f, .23f, .25f };
+        readonly AudioClip[] cues = new AudioClip[CueFiles.Length];
+        readonly AudioClip[] ambiences = new AudioClip[RoomLoops.Length];
         GameSession session;
         HaunterCampaign campaign;
-        AudioSource room, score;
-        float lastAudiblePaw = -30f;
-        float changeAt, releaseUntil;
-        int previousThreat = -1, playingCue = -1;
+        AudioSource room, score, tail;
+        ListenerCreature primaryGuard, secondaryGuard;
+        bool primaryReturning, secondaryReturning;
+        Cue previousSituation;
+        float cueStartedAt;
+        float pausedAt;
+        bool voicesPaused;
+
+        public Cue CurrentCue { get; private set; }
+        public int CueSerial { get; private set; }
+        public bool AmbiencePlaying => room && room.isPlaying && room.volume > .01f;
 
         public void Initialize(GameSession game, HaunterCampaign levels)
         {
@@ -23,79 +35,134 @@ namespace Haunter
         void Start()
         {
             if (!NoiseSystem.Instance || !NoiseSystem.Instance.PlaybackAvailable) return;
-            room = AddVoice();
-            score = AddVoice();
-            for (int i = 0; i < cues.Length; i++)
-                cues[i] = Resources.Load<AudioClip>("HaunterSounds/" + Moods[i]);
+            room = AddVoice(160);
+            room.loop = true;
+            score = AddVoice(138);
+            tail = AddVoice(138);
+            for (int i = 0; i < RoomLoops.Length; i++)
+                ambiences[i] = Resources.Load<AudioClip>("HaunterSounds/" + RoomLoops[i]);
+            for (int i = 1; i < CueFiles.Length; i++)
+                cues[i] = Resources.Load<AudioClip>("HaunterSounds/" + CueFiles[i]);
             SetLevel(campaign.Level);
         }
 
-        AudioSource AddVoice()
+        AudioSource AddVoice(int priority)
         {
             var voice = gameObject.AddComponent<AudioSource>();
             voice.playOnAwake = false;
-            voice.loop = true;
             voice.spatialBlend = 0f;
+            // Give spatial steps, throws and taps priority over the music.
+            voice.priority = priority;
             voice.volume = 0f;
             return voice;
         }
 
         public void SetLevel(int number)
         {
+            CurrentCue = previousSituation = Cue.None;
+            primaryGuard = secondaryGuard = null;
+            primaryReturning = secondaryReturning = false;
+            voicesPaused = false;
             if (!room) return;
+            score.Stop();
+            tail.Stop();
             room.Stop();
-            room.clip = Resources.Load<AudioClip>("HaunterSounds/" + Rooms[number - 1]);
+            room.volume = 0f;
+            room.clip = ambiences[Mathf.Clamp(number - 1, 0, ambiences.Length - 1)];
             if (room.clip) room.Play();
-            lastAudiblePaw = -30f;
-            previousThreat = -1;
-            releaseUntil = 0;
         }
 
-        void OnEnable() { NoiseSystem.Emitted += OnNoise; }
-        void OnDisable() { NoiseSystem.Emitted -= OnNoise; }
-
-        void OnNoise(NoiseEvent noise)
+        void LateUpdate()
         {
-            if (noise.Kind != NoiseKind.Creature || !session || !session.Player) return;
-            var player = session.Player.transform.position;
-            if ((player - noise.Position).sqrMagnitude < 100f) lastAudiblePaw = Time.time;
-        }
-
-        void Update()
-        {
-            if (!room || !session) return;
-            bool active = session.State == SessionState.Playing || session.State == SessionState.Escaped;
-            float step = Time.unscaledDeltaTime * .25f;
-            float levelGain = campaign.Quiet ? .045f : .095f;
-            room.volume = Mathf.MoveTowards(room.volume, active ? levelGain : 0f, step);
-            int threat = -1;
-            if (session.State == SessionState.Playing && Time.time - lastAudiblePaw < 4f)
-                threat = Mathf.Max(Threat(session.Creature), Threat(campaign.SecondCreature));
-            if (previousThreat > 0 && threat < 0) releaseUntil = Time.time + 2.5f;
-            previousThreat = threat;
-            int desired = threat < 0 && (Time.time < releaseUntil || session.State == SessionState.Escaped) ? 3 : threat;
-            if (active && desired != playingCue && Time.unscaledTime >= changeAt)
+            if (!session) return;
+            if (session.State == SessionState.Paused)
             {
-                if (desired >= 0)
+                if (room && !voicesPaused)
                 {
-                    score.Stop();
-                    score.clip = cues[desired];
-                    score.volume = 0f;
-                    if (score.clip) score.Play();
+                    voicesPaused = true;
+                    pausedAt = Time.unscaledTime;
+                    room.Pause();
+                    score.Pause();
+                    tail.Pause();
                 }
-                playingCue = desired;
-                changeAt = Time.unscaledTime + .45f;
+                return;
             }
-            float target = active && desired >= 0 ? (desired == 2 ? .13f : .075f) : 0f;
-            score.volume = Mathf.MoveTowards(score.volume, target, step);
+
+            if (voicesPaused)
+            {
+                voicesPaused = false;
+                cueStartedAt += Time.unscaledTime - pausedAt;
+                room.UnPause();
+                score.UnPause();
+                tail.UnPause();
+            }
+
+            bool playing = session.State == SessionState.Playing;
+            bool escaped = session.State == SessionState.Escaped;
+            if (playing || escaped)
+            {
+                bool arrived = GuardArrived(session.Creature, ref primaryGuard, ref primaryReturning);
+                bool secondArrived = GuardArrived(campaign.SecondCreature, ref secondaryGuard, ref secondaryReturning);
+                Cue situation = escaped ? Cue.Escape : (Cue)Mathf.Max(
+                    (int)Situation(session.Creature), (int)Situation(campaign.SecondCreature));
+
+                if (situation != previousSituation)
+                {
+                    previousSituation = situation;
+                    if (situation != Cue.None || CurrentCue == Cue.PlayerAlert)
+                        ChangeCue(situation);
+                }
+                if (situation == Cue.None && (arrived || secondArrived))
+                    ChangeCue(Cue.Door);
+            }
+
+            if (!room) return;
+            if (CurrentCue != Cue.None && score.clip && !score.loop && !score.isPlaying
+                && Time.unscaledTime - cueStartedAt >= score.clip.length)
+                CurrentCue = Cue.None;
+            float delta = Time.unscaledDeltaTime;
+            float roomGain = campaign.Level == 6 ? .45f : 1f;
+            float ambienceGain = (campaign.Quiet ? .095f : .145f) * roomGain;
+            room.volume = Mathf.MoveTowards(room.volume, playing || escaped ? ambienceGain : 0f, delta * .38f);
+            float threatGain = session.Mode == HaunterMode.UltraHard && CurrentCue != Cue.Escape ? .50f : 1f;
+            float scoreGain = playing || escaped ? CueGains[(int)CurrentCue] * roomGain * threatGain : 0f;
+            score.volume = Mathf.MoveTowards(score.volume, scoreGain, delta * .58f);
+            tail.volume = Mathf.MoveTowards(tail.volume, 0f, delta * .76f);
+            if (tail.isPlaying && tail.volume <= 0f) tail.Stop();
         }
 
-        static int Threat(ListenerCreature creature)
+        void ChangeCue(Cue cue)
         {
-            if (!creature) return -1;
-            if (creature.IsCommittedToDistraction) return 1;
-            if (!creature.IsInvestigating) return -1;
-            return creature.HearingConfidence < .76f ? 0 : 2;
+            CurrentCue = cue;
+            cueStartedAt = Time.unscaledTime;
+            if (cue != Cue.None) CueSerial++;
+            if (!score) return;
+            // Allow the previous cue a short tail instead of cutting off a ringing note.
+            tail.Stop();
+            (score, tail) = (tail, score);
+            score.volume = 0f;
+            score.loop = cue == Cue.PlayerAlert;
+            score.clip = cues[(int)cue];
+            if (score.clip) score.Play();
+        }
+
+        static Cue Situation(ListenerCreature creature)
+        {
+            if (!creature) return Cue.None;
+            if (creature.IsInvestigatingPlayer || creature.IsPursuingBySight || creature.IsSearchingBySight)
+                return Cue.PlayerAlert;
+            if (creature.IsInvestigating) return Cue.Diversion;
+            if (creature.IsReturningToRole && creature.TravelRemaining > .55f) return Cue.Return;
+            return Cue.None;
+        }
+
+        static bool GuardArrived(ListenerCreature guard, ref ListenerCreature previous, ref bool wasReturning)
+        {
+            bool sameGuard = guard && previous == guard;
+            bool arrived = sameGuard && wasReturning && guard.IsGuardingExit;
+            wasReturning = guard && guard.IsReturningToExit && ((sameGuard && wasReturning) || guard.TravelRemaining > .55f);
+            previous = guard;
+            return arrived;
         }
     }
 }

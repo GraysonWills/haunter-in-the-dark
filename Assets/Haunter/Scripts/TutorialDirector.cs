@@ -7,7 +7,8 @@ namespace Haunter
     public enum PlayerActions
     {
         None = 0, Look = 1, Move = 2, Crouch = 4, Sprint = 8, Cane = 16,
-        Pickup = 32, Throw = 64, Drop = 128, Exit = 256, All = 511
+        Pickup = 32, Throw = 64, Drop = 128, Exit = 256, Feel = 512,
+        All = Look | Move | Crouch | Sprint | Cane | Pickup | Throw | Drop | Exit | Feel
     }
 
     public enum TutorialStage
@@ -55,10 +56,10 @@ namespace Haunter
             {
                 switch (Stage)
                 {
-                    case TutorialStage.TapCane: return "SOUND IS YOUR SIGHT";
+                    case TutorialStage.TapCane: return SightedPlayer ? "SOUND CAN DRAW IT AWAY" : "SOUND IS YOUR SIGHT";
                     case TutorialStage.RevealCreature: return "SOMETHING IS GUARDING THE EXIT";
                     case TutorialStage.Move: return "TAKE A FEW STEPS";
-                    case TutorialStage.Charge: return "IT HEARD YOU";
+                    case TutorialStage.Charge: return CreatureCanSee ? "IT FOUND YOU" : "IT HEARD YOU";
                     case TutorialStage.FocusPickup:
                     case TutorialStage.Pickup: return "YOU NEED TO DISTRACT IT NOW";
                     case TutorialStage.FocusThrow:
@@ -78,29 +79,44 @@ namespace Haunter
                 {
                     switch (Stage)
                     {
-                        case TutorialStage.TapCane: return "Tap CANE to see the room. Drag the view to look around.";
-                        case TutorialStage.Move: return "Drag the left stick to move. Your footsteps make sound, too.";
+                        case TutorialStage.TapCane: return SightedPlayer
+                            ? "Tap CANE to send a ripple. Drag the view to look around."
+                            : "Tap CANE to see the room. Drag the view to look around.";
+                        case TutorialStage.Move: return CreatureCanSee
+                            ? "Drag the left stick to move. Stay near cover so the guard loses sight of you."
+                            : "Drag the left stick to move. Your footsteps make sound, too.";
                         case TutorialStage.Pickup: return "Tap PICK UP to grab the " + (TargetObject ? TargetObject.DisplayName.ToLowerInvariant() : "object") + ".";
                         case TutorialStage.Throw: return "Hold THROW, then release. Time resumes when you throw.";
-                        case TutorialStage.Crouch: return HasCrouched
-                            ? "Keep CROUCH on and use the left stick to move quietly."
-                            : "Tap CROUCH, then use the left stick to sneak past.";
+                        case TutorialStage.Crouch:
+                            if (CreatureCanSee) return "Tap CROUCH and stay behind cover while it investigates.";
+                            return HasCrouched ? "Keep CROUCH on and use the left stick to move quietly."
+                                : "Tap CROUCH, then use the left stick to sneak past.";
                     }
                 }
                 switch (Stage)
                 {
-                    case TutorialStage.TapCane: return "SPACE / RIGHT MOUSE  —  Tap your cane to see the room.";
-                    case TutorialStage.RevealCreature: return "Oh no... I've got to sneak past it. It's blocking the only exit.";
-                    case TutorialStage.Move: return "WASD  —  Move around. Your footsteps make sound, too.";
-                    case TutorialStage.Charge: return "Your footsteps gave you away.";
+                    case TutorialStage.TapCane: return SightedPlayer
+                        ? "SPACE / RIGHT MOUSE  —  Tap your cane to send a ripple."
+                        : "SPACE / RIGHT MOUSE  —  Tap your cane to see the room.";
+                    case TutorialStage.RevealCreature:
+                        if (SightedPlayer) return "The guard can see the approach. Use cover to reach the door.";
+                        if (CreatureCanSee) return "It can see you in the dark. Listen for its quiet pawsteps and stay near cover.";
+                        return "Oh no... I've got to sneak past it. It's blocking the only exit.";
+                    case TutorialStage.Move: return CreatureCanSee
+                        ? "WASD  —  Take a few steps. A clear view or a loud step can give you away."
+                        : "WASD  —  Move around. Your footsteps make sound, too.";
+                    case TutorialStage.Charge: return CreatureCanSee ? "Use solid cover and a thrown object to draw it away." : "Your footsteps gave you away.";
                     case TutorialStage.FocusPickup: return "Time is frozen. Look at the object beside you.";
                     case TutorialStage.Pickup: return "E  —  Pick up the " + (TargetObject ? TargetObject.DisplayName.ToLowerInvariant() : "object") + ".";
                     case TutorialStage.FocusThrow: return "Throw it over there, close enough for the creature to hear.";
                     case TutorialStage.Throw: return "HOLD LEFT MOUSE, THEN RELEASE  —  Throw the object. Time resumes when you throw.";
                     case TutorialStage.WatchDistraction: return "The impact draws it away. Wait for it to start inspecting.";
-                    case TutorialStage.Crouch: return HasCrouched
-                        ? "Keep holding " + PlayerController.CrouchKeys + " to move quietly. It will return to the exit."
-                        : "HOLD " + PlayerController.CrouchKeys + " + WASD  —  Crouch to move while it investigates.";
+                    case TutorialStage.Crouch:
+                        if (CreatureCanSee)
+                            return "HOLD " + PlayerController.CrouchKeys + " + WASD  —  Move quietly and stay behind cover.";
+                        return HasCrouched
+                            ? "Keep holding " + PlayerController.CrouchKeys + " to move quietly. It will return to the exit."
+                            : "HOLD " + PlayerController.CrouchKeys + " + WASD  —  Crouch to move while it investigates.";
                     default: return string.Empty;
                 }
             }
@@ -110,6 +126,8 @@ namespace Haunter
         float age;
         bool secondPaw;
         Vector3 crouchStart;
+        bool CreatureCanSee => session && session.Mode != HaunterMode.Classic;
+        bool SightedPlayer => session && session.Mode == HaunterMode.Daredevil;
         PlayerController Player => session.Player;
         ListenerCreature Creature => session.Creature;
 

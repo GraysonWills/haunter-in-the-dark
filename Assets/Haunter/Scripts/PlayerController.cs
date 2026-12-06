@@ -22,6 +22,8 @@ namespace Haunter
         public float MouseSensitivity = 1.8f;
         [Header("Interaction")]
         public float PickupReach = 2.6f;
+        const float PickupAssistRadius = .14f;
+        const int PickupLayers = ~(1 << 9);
         public float CaneCooldown = .85f;
 
         public Camera ViewCamera;
@@ -42,13 +44,34 @@ namespace Haunter
         public bool IsCrouching { get; private set; }
         public bool IsSprinting { get; private set; }
         public bool ChargingThrow { get; private set; }
+        public bool IsReaching => Time.unscaledTime - reachStarted < ReachAnimationDuration;
+        public string TactileTarget => feltSurface && feltSurface.IsRevealed ? feltSurface.gameObject.name : echoSurfaceContact.Target;
         public float CaneReady { get { return Mathf.Clamp01((Time.time - lastTap) / CaneCooldown); } }
         TutorialDirector Tutorial => GameSession.Instance != null ? GameSession.Instance.Tutorial : null;
         internal Vector3 NominalThrowOrigin => ViewCamera.transform.position
             + ViewCamera.transform.forward * ThrowableObject.NominalReleaseDistance;
         internal Vector3 PreviewThrowVelocity => Tutorial != null && Tutorial.Stage == TutorialStage.Throw
             ? Tutorial.GetThrowVelocity() : ChargedThrowVelocity();
-        public PlayerActions AllowedActions => Tutorial != null ? Tutorial.Actions : PlayerActions.All;
+
+        internal bool TryGetSightedThrowOrigin(out Vector3 origin)
+        {
+            origin = Vector3.zero;
+            return HeldObject != null && HeldObject.TryGetThrowReleasePosition(out origin);
+        }
+
+        internal bool TryGetThrowGuideImpact(Vector3 from, Vector3 to, out RaycastHit hit)
+        {
+            hit = default;
+            return HeldObject != null && HeldObject.SweepFlight(from, to, out hit);
+        }
+        public PlayerActions AllowedActions
+        {
+            get
+            {
+                var actions = Tutorial != null ? Tutorial.Actions : PlayerActions.All;
+                return GameSession.Instance?.Mode == HaunterMode.Daredevil ? actions & ~PlayerActions.Feel : actions;
+            }
+        }
         bool Allows(PlayerActions action) => (AllowedActions & action) != 0;
 
         CharacterController controller;
@@ -65,6 +88,14 @@ namespace Haunter
         float chargeStart;
         float currentEyeHeight = 1.62f;
         float handScale = 1f;
+        const float ReachAnimationDuration = .74f;
+        const float FeelRange = 1.15f;
+        float reachStarted = -10f;
+        float reachDepth;
+        Transform reachingHand;
+        TouchableSurface feltSurface;
+        readonly EchoSurfaceContact echoSurfaceContact = new EchoSurfaceContact();
+        Vector3 contactMove;
 
         void Awake()
         {
@@ -110,6 +141,7 @@ namespace Haunter
             {
                 ChargingThrow = false;
                 ThrowCharge = 0f;
+                CancelFeel();
                 return;
             }
             if (AcceptInput)
@@ -179,7 +211,9 @@ namespace Haunter
             if (groundedBefore && gravityVelocity < 0f) gravityVelocity = -2f;
             gravityVelocity = Mathf.Max(gravityVelocity - 24f * Time.deltaTime, -25f);
             Vector3 oldPosition = transform.position;
+            contactMove = movement;
             controller.Move((movement + Vector3.up * gravityVelocity) * Time.deltaTime);
+            contactMove = Vector3.zero;
             Vector3 displacement = transform.position - oldPosition;
             displacement.y = 0f;
             float travelled = displacement.magnitude;
@@ -201,16 +235,38 @@ namespace Haunter
             ViewCamera.transform.localPosition = new Vector3(0f, currentEyeHeight + bob, 0f);
         }
 
+        void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            if (Mathf.Abs(hit.normal.y) > .45f || Vector3.Dot(contactMove, hit.normal) >= -.05f) return;
+            GameSession.Instance?.Campaign?.QuietRoomIntro?.NotifyBump(hit.collider);
+        }
+
+        ThrowableObject FindPickup()
+        {
+            Vector3 origin = ViewCamera.transform.position;
+            Vector3 forward = ViewCamera.transform.forward;
+            float assistReach = PickupReach;
+            if (Physics.Raycast(origin, forward, out RaycastHit directHit, PickupReach, PickupLayers, QueryTriggerInteraction.Ignore))
+            {
+                ThrowableObject directItem = directHit.collider.GetComponentInParent<ThrowableObject>();
+                if (directItem != null && !directItem.IsHeld) return directItem;
+                assistReach = directHit.distance;
+            }
+
+            if (Tutorial != null && Tutorial.Active) return null;
+            if (!Physics.SphereCast(origin, PickupAssistRadius, forward, out RaycastHit nearbyHit,
+                assistReach, PickupLayers, QueryTriggerInteraction.Ignore)) return null;
+            ThrowableObject nearbyItem = nearbyHit.collider.GetComponentInParent<ThrowableObject>();
+            if (nearbyItem == null || nearbyItem.IsHeld) return null;
+            if (Physics.Linecast(origin, nearbyHit.point, out RaycastHit obstruction, PickupLayers, QueryTriggerInteraction.Ignore)
+                && obstruction.collider.GetComponentInParent<ThrowableObject>() != nearbyItem) return null;
+            return nearbyItem;
+        }
+
         void Interact()
         {
             bool touch = TouchControls.Enabled;
-            NearbyObject = null;
-            if (HeldObject == null && Physics.Raycast(ViewCamera.transform.position, ViewCamera.transform.forward,
-                out RaycastHit hit, PickupReach, ~(1 << 9), QueryTriggerInteraction.Ignore))
-            {
-                NearbyObject = hit.collider.GetComponentInParent<ThrowableObject>();
-                if (NearbyObject != null && NearbyObject.IsHeld) NearbyObject = null;
-            }
+            NearbyObject = HeldObject == null ? FindPickup() : null;
             if (touch ? TouchControls.Pressed(TouchControls.Pickup) : Input.GetKeyDown(KeyCode.E))
             {
                 if (Allows(PlayerActions.Pickup) && HeldObject == null && NearbyObject != null) PickUp(NearbyObject);
@@ -218,6 +274,7 @@ namespace Haunter
                     GameSession.Instance.ReachExit();
             }
             if (touch ? TouchControls.Pressed(TouchControls.Cane) : Input.GetKeyDown(KeyCode.Space) || Input.GetMouseButtonDown(1)) TapCane();
+            if (touch ? TouchControls.Pressed(TouchControls.Feel) : Input.GetKeyDown(KeyCode.G)) FeelAhead();
             if (HeldObject == null)
             {
                 ChargingThrow = false;
@@ -295,6 +352,41 @@ namespace Haunter
             NoiseSystem.Emit(tapPoint, .9f, NoiseKind.Cane, gameObject);
         }
 
+        /// <summary>Reaches for a nearby surface without producing an echo or attracting a listener.</summary>
+        public bool FeelAhead()
+        {
+            var session = GameSession.Instance;
+            if (!session || session.State != SessionState.Playing || !Allows(PlayerActions.Feel) || !ViewCamera)
+                return false;
+            CancelFeel();
+            reachStarted = Time.unscaledTime;
+            reachDepth = .72f;
+            var view = ViewCamera.transform;
+            Vector3 handHeight = view.position - view.up * .26f;
+            int mask = ~(1 << 9);
+            if (!Physics.Raycast(view.position, view.forward, out RaycastHit hit, FeelRange, mask, QueryTriggerInteraction.Ignore)
+                && !Physics.SphereCast(handHeight, .14f, view.forward, out hit, FeelRange - .14f,
+                    mask, QueryTriggerInteraction.Ignore)) return false;
+            if (hit.collider.GetComponentInParent<ListenerCreature>()) return false;
+
+            reachDepth = Mathf.Clamp(hit.distance * .62f, .32f, .72f);
+            feltSurface = hit.collider.GetComponentInParent<TouchableSurface>();
+            if (!feltSurface) return echoSurfaceContact.Reveal(hit);
+            feltSurface.Reveal(hit.point);
+            if (!feltSurface.IsRevealed) return false;
+            session.Campaign.QuietRoomIntro?.NotifyTouch(hit.collider);
+            return true;
+        }
+
+        void CancelFeel()
+        {
+            if (feltSurface) feltSurface.Hide();
+            feltSurface = null;
+            echoSurfaceContact.Clear();
+            reachStarted = -10f;
+            if (reachingHand && reachingHand.gameObject.activeSelf) reachingHand.gameObject.SetActive(false);
+        }
+
         public void CancelThrow()
         {
             ChargingThrow = false;
@@ -303,6 +395,7 @@ namespace Haunter
 
         public void EnterLevel(Vector3 position)
         {
+            CancelFeel();
             if (HeldObject)
             {
                 HeldObject.gameObject.SetActive(false);
@@ -339,6 +432,8 @@ namespace Haunter
 
         void AnimateHands()
         {
+            AnimateReach();
+            echoSurfaceContact.Draw(ViewCamera);
             tapAnimation = Mathf.Max(0f, tapAnimation - Time.deltaTime * 3.8f);
             if (cane != null)
             {
@@ -365,6 +460,53 @@ namespace Haunter
                 handAnchor.localScale = Vector3.one * handScale;
                 handAnchor.localRotation = Quaternion.Euler(-44f * windUp, -22f * windUp, sway * 40f + 27f * windUp);
             }
+        }
+
+        void OnDestroy() => echoSurfaceContact.Destroy();
+
+        void AnimateReach()
+        {
+            if (!IsReaching)
+            {
+                if (reachingHand && reachingHand.gameObject.activeSelf) reachingHand.gameObject.SetActive(false);
+                return;
+            }
+            if (!reachingHand) BuildReachingHand();
+            if (!reachingHand) return;
+
+            float elapsed = Time.unscaledTime - reachStarted;
+            float extension = Mathf.SmoothStep(0f, 1f, Mathf.Min(elapsed / .18f, (ReachAnimationDuration - elapsed) / .21f));
+            float side = Mathf.Min(.24f, ViewCamera.aspect * .2f);
+            Vector3 pose = new Vector3(-side, Mathf.Lerp(-.39f, -.18f, extension),
+                Mathf.Lerp(.37f, reachDepth, extension));
+            float safeScale = GetSafeHandScale(pose, .18f);
+            reachingHand.localPosition = pose * safeScale;
+            reachingHand.localScale = Vector3.one * safeScale;
+            reachingHand.localRotation = Quaternion.Euler(0f, 8f, Mathf.Lerp(35f, 12f, extension));
+            if (!reachingHand.gameObject.activeSelf) reachingHand.gameObject.SetActive(true);
+        }
+
+        void BuildReachingHand()
+        {
+            var caneMesh = cane ? cane.GetComponentInChildren<Renderer>() : null;
+            if (!caneMesh || !caneMesh.sharedMaterial) return;
+            Material material = caneMesh.sharedMaterial;
+            reachingHand = new GameObject("Reaching hand").transform;
+            reachingHand.SetParent(ViewCamera.transform, false);
+            PrototypeWorld.Rod("Sleeve", reachingHand, new Vector3(-.02f, -.12f, -.30f),
+                new Vector3(0f, -.021f, -.05f), .038f, material, 9);
+            PrototypeWorld.Primitive("Palm", PrimitiveType.Sphere, reachingHand, Vector3.zero,
+                new Vector3(.126f, .071f, .151f), material, false);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -.045f + .03f * i;
+                float length = .112f + .019f * Mathf.Sin((i + 1) * Mathf.PI / 5f);
+                PrototypeWorld.Rod("Finger", reachingHand, new Vector3(x, .015f, .04f),
+                    new Vector3(x * 1.08f, .025f, length), .012f, material, 9);
+            }
+            PrototypeWorld.Rod("Thumb", reachingHand, new Vector3(.044f, -.006f, -.021f),
+                new Vector3(.10f, .006f, .044f), .017f, material, 9);
+            EchoMaterial.SetPersistent(reachingHand.gameObject, true);
         }
 
         float GetSafeHandScale(Vector3 offset, float radius)

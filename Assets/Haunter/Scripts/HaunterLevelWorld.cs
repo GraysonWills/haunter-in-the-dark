@@ -28,6 +28,7 @@ namespace Haunter
         private Transform architecture;
         private Transform props;
         private Material surface;
+        private HaunterMode mode;
         internal const float CollapseDuration = 2.7f;
         private Transform crossingArch;
         private CrossingPiece[] crossingPieces;
@@ -46,14 +47,23 @@ namespace Haunter
         private NavMeshDataInstance navigationInstance;
         private bool navigationEnabled;
 
-        public static HaunterLevelWorld Build(int number, Transform parent, Material material)
+        public static HaunterLevelWorld Build(int number, Transform parent, Material material, HaunterMode mode)
         {
-            if (number < 2 || number > 4) throw new System.ArgumentOutOfRangeException(nameof(number));
-            var root = new GameObject(number == 2 ? "Courtyard" : number == 3 ? "Ballroom" : "Service maze");
+            if (number < 2 || number > GameSession.ChapterCount) throw new System.ArgumentOutOfRangeException(nameof(number));
+            string roomName = number switch
+            {
+                2 => "Courtyard",
+                3 => "Ballroom",
+                4 => "Service maze",
+                5 => "Quiet room",
+                _ => "Muffled hall"
+            };
+            var root = new GameObject(roomName);
             root.transform.SetParent(parent, false);
             var world = root.AddComponent<HaunterLevelWorld>();
             world.Number = number;
             world.surface = material;
+            world.mode = mode;
             world.architecture = Group(root.transform, "Fixed architecture");
             world.props = Group(root.transform, "Loose throwables");
             switch (number)
@@ -61,6 +71,8 @@ namespace Haunter
                 case 2: world.BuildCourtyard(); break;
                 case 3: world.BuildBallroom(); break;
                 case 4: world.BuildMaze(); break;
+                case 5: world.BuildQuietRoom(); break;
+                case 6: world.BuildMuffledHall(); break;
             }
             world.SetNavigationActive(true);
             return world;
@@ -365,6 +377,78 @@ namespace Haunter
                 new Vector2(-8.7f, -3.4f), new Vector2(6.9f, -5), new Vector2(9.4f, -3.2f),
                 new Vector2(-9.8f, 1.9f), new Vector2(9.45f, 1.5f), new Vector2(-.8f, 1.7f),
                 new Vector2(-.62f, 4.46f), new Vector2(.6f, 4.5f), new Vector2(-4.4f, 5.9f), new Vector2(4.15f, 5.71f));
+        }
+
+        private void BuildQuietRoom()
+        {
+            Spawn = World(0, -12.9f);
+            CreatureSpawn = World(0, 11.05f);
+            navigationBounds = new Bounds(World(0, 0, 2), V(21, 10, 32));
+
+            Floor("Quiet room floor", V(0, -.16f, 0), V(19, .32f, 30.8f));
+            SideWalls(9.5f, -15f, 15f, 3.9f);
+            WallSpan("Entry wall west", -9.65f, -1.48f, -15f, 3.9f);
+            WallSpan("Entry wall east", 1.48f, 9.65f, -15f, 3.9f);
+            WallSpan("Exit wall west", -9.65f, -1.48f, 15f, 3.9f);
+            WallSpan("Exit wall east", 1.48f, 9.65f, 15f, 3.9f);
+            DoorTrim("Quiet room entrance", 0, -14.77f, 0, 2.9f, true);
+            DoorTrim("Quiet room exit", 0, 14.77f, 0, 2.9f, true);
+            MakeExit(0, 13.5f, 0, 2.35f);
+            Column("West structural pier", -8.7f, 3.8f, 3.8f);
+            Column("East structural pier", 8.7f, 3.8f, 3.8f);
+
+            // Wrapped furniture absorbs echoes in blind modes and always blocks movement.
+            MuffledObstacle("Wrapped entry cabinet", 0, -8.95f, V(3.1f, 1.92f, 1.2f));
+            MuffledObstacle("Padded east equipment stack", 4.4f, -4.75f, V(6.4f, 1.85f, 1.05f));
+            MuffledObstacle("Covered west cabinet", -4.4f, -.25f, V(6.8f, 1.86f, 1.15f));
+            MuffledObstacle("Blanketed instrument case", .12f, 3.55f, V(2.55f, 1.75f, 1.95f));
+            MuffledObstacle("Wrapped north storage rack", 4.5f, 8.35f, V(4.8f, 1.9f, 1.2f));
+
+            // The loose decoys sit against the side walls, away from the empty-looking entrance lane.
+            Loose(new Vector2(-6.7f, -12.9f), new Vector2(6.65f, -12.9f),
+                new Vector2(-7.65f, 6.1f), new Vector2(7.6f, 6.2f));
+        }
+
+        private void MuffledObstacle(string name, float x, float z, Vector3 dimensions)
+        {
+            var root = Group(architecture, name);
+            root.localPosition = V(x, 0, z);
+            Box("Wrapped body", Vector3.up * (dimensions.y / 2f), dimensions, true, root);
+            foreach (float side in new[] { -1f, 1f })
+                Box("Fabric seam", V(side * dimensions.x * .31f, dimensions.y / 2f, -dimensions.z * .5f - .012f),
+                    V(.064f, dimensions.y * .95f, .028f), false, root);
+            if (mode != HaunterMode.Daredevil) root.gameObject.AddComponent<TouchableSurface>();
+        }
+
+        private void BuildMuffledHall()
+        {
+            Spawn = World(-1.6f, -12.65f);
+            CreatureSpawn = World(0, 10.6f);
+            FinalStaging = World(3.3f, 8.55f);
+            PrimaryLure = World(-4.45f, 10f);
+            navigationBounds = new Bounds(World(0, 0, 0), V(20, 8, 31));
+
+            Floor("Padded hall floor", V(0, -.16f, 0), V(18, .32f, 29.6f));
+            SideWalls(8.9f, -14.5f, 14.5f, 3.2f);
+            WallSpan("Hall entrance wall", -9, 9, -14.5f, 3.2f);
+            WallSpan("Hall exit wall west", -9, -1.4f, 14.5f, 3.2f);
+            WallSpan("Hall exit wall east", 1.4f, 9, 14.5f, 3.2f);
+            DoorTrim("Padded entrance", -1.6f, -14.25f, 0, 2.65f, false);
+            DoorTrim("Padded exit", 0, 14.27f, 0, 2.7f, true);
+            MakeExit(0, 13.3f, 0, 2.3f);
+
+            // The south end has a straight lane for near and far throws. Farther north,
+            // staggered panels fit short cane taps and provide cover on approach to the guard.
+            WallSpan("First acoustic baffle", -.15f, 8.9f, -7.6f, 2.55f);
+            WallSpan("Second acoustic baffle", -8.9f, -3.35f, -2.3f, 2.55f);
+            WallSpan("Third acoustic baffle", -.75f, 8.9f, 2.9f, 2.55f);
+            WallSpan("Final acoustic baffle", -8.9f, 1.6f, 6.7f, 2.75f);
+            Box("Return at the final baffle", V(1.6f, 1.375f, 7.35f), V(.38f, 2.75f, 1.55f));
+
+            foreach (var point in new[] { new Vector2(-2.5f, -11.35f), new Vector2(-.7f, -11.45f),
+                new Vector2(-1.6f, -10.35f), new Vector2(-3.15f, .7f), new Vector2(4.3f, 5.6f),
+                new Vector2(2.9f, 8.75f), new Vector2(4.4f, 8.1f) })
+                PrototypeWorld.CreateThrowable(props, V(point.x, 0, point.y), 0, surface);
         }
 
         public void PrepareMazeScan(GameSession session)

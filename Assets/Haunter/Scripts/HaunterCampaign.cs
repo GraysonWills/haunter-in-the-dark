@@ -8,13 +8,22 @@ namespace Haunter
         public int Level { get; private set; } = 1;
         public HaunterLevelWorld Room { get; private set; }
         public ListenerCreature SecondCreature { get; private set; }
-        public string Title => Level == 2 ? "COURTYARD" : Level == 3 ? "BALLROOM" : Level == 4 ? "FINAL MAZE" : "ARCHIVE";
+        public string Title => Level switch
+        {
+            2 => "COURTYARD",
+            3 => "BALLROOM",
+            4 => "FINAL MAZE",
+            5 => "QUIET ROOM",
+            6 => "MUFFLED HALL",
+            _ => "ARCHIVE"
+        };
         public bool CrossingCollapsed { get; private set; }
         internal bool CanLeaveCourtyard => Level != 2 || courtyardStage == CourtyardStage.Roaming;
         public string Hint { get; private set; }
         public string HintHeading { get; private set; }
-        public string IntroStage => Level != 2 ? "" : courtyardStage.ToString();
+        public string IntroStage => Level == 2 ? courtyardStage.ToString() : QuietRoomIntro ? QuietRoomIntro.Phase.ToString() : "";
         public bool Quiet => Room && NoiseSystem.Instance && NoiseSystem.Instance.InQuietZone(session.Player.transform.position);
+        internal QuietRoomIntroduction QuietRoomIntro { get; private set; }
 
         enum CourtyardStage { Crossing, Collapse, Impact, Guide, Roaming }
         CourtyardStage courtyardStage;
@@ -34,12 +43,12 @@ namespace Haunter
 
         public bool Enter(int number)
         {
-            if (number < 2 || number > 4 || !session.Player || !session.Creature) return false;
+            if (number < 2 || number > GameSession.ChapterCount || !session.Player || !session.Creature) return false;
             if (!archive) archive = FindFirstObjectByType<PrototypeWorld>();
             if (!archive) return false;
             if (!material) material = archive.EchoSurfaceMaterial;
             if (!material) return false;
-            var next = HaunterLevelWorld.Build(number, archive.transform, material);
+            var next = HaunterLevelWorld.Build(number, archive.transform, material, session.Mode);
             if (!next || !next.NavMeshReady)
             {
                 if (next) Destroy(next.gameObject);
@@ -51,6 +60,7 @@ namespace Haunter
             RemoveCreature(session.Creature);
             RemoveCreature(SecondCreature);
             SecondCreature = null;
+            QuietRoomIntro = null;
             session.Exit.gameObject.SetActive(false);
             if (Room)
             {
@@ -70,14 +80,14 @@ namespace Haunter
             NoiseSystem.Instance.ConfigureRoom(number, Room.QuietZones);
             Physics.SyncTransforms();
 
-            session.Creature = SpawnCreature(Room.CreatureSpawn, number == 4 ? "Exit guard" : "Roaming listener");
+            session.Creature = SpawnCreature(Room.CreatureSpawn, number >= 4 ? "Exit guard" : "Roaming listener");
+            if (number >= 4) session.Creature.ConfigureGuard(Room.CreatureSpawn);
+            else session.Creature.ConfigurePatrol(Room.Patrol);
             if (number == 4)
             {
-                session.Creature.ConfigureGuard(Room.CreatureSpawn);
                 SecondCreature = SpawnCreature(Room.SecondCreatureSpawn, "Maze roamer");
                 SecondCreature.ConfigurePatrol(Room.Patrol);
             }
-            else session.Creature.ConfigurePatrol(Room.Patrol);
             if (number == 2)
             {
                 courtyardStage = CourtyardStage.Crossing;
@@ -91,11 +101,25 @@ namespace Haunter
                 if (BrowserBridge.CaptureShot == 0)
                     Room.gameObject.AddComponent<BallroomIntroduction>().Begin(session, this, Room.Spawn);
             }
-            else
+            else if (number == 4)
             {
                 SetHint("THE FINAL MAZE", "One guards the door. One roams. Throw two separate objects to draw them apart.", 9f);
                 NoiseSystem.Emit(Room.Spawn + Vector3.forward * 3f, 1f, NoiseKind.Intro);
                 Room.PrepareMazeScan(session);
+            }
+            else if (number == 5)
+            {
+                if (session.Mode == HaunterMode.Daredevil)
+                    SetHint("THE QUIET ROOM", "Use the padded furniture as cover and draw the guard away with a can.", 9f);
+                else
+                {
+                    QuietRoomIntro = Room.gameObject.AddComponent<QuietRoomIntroduction>();
+                    QuietRoomIntro.Begin(session, this);
+                }
+            }
+            else if (number == 6)
+            {
+                SetHint("MUFFLED HALL", "Sound fades quickly here. Tap your cane near a panel and use the cover as you approach the exit.", 10f);
             }
             atmosphere.SetLevel(number);
             return true;
@@ -108,6 +132,7 @@ namespace Haunter
             creatureObject.transform.SetPositionAndRotation(point + Vector3.up * .05f, Quaternion.identity);
             var creature = creatureObject.AddComponent<ListenerCreature>();
             creature.Initialize(session.Player.transform, material);
+            creature.ConfigureMode(session.Mode);
             return creature;
         }
 
@@ -153,6 +178,8 @@ namespace Haunter
                 }
                 if (Level == 3) return "FIND THE FAR DOOR";
                 if (Level == 4) return "LEAD BOTH AWAY FROM THE EXIT";
+                if (Level == 5 && session.Mode != HaunterMode.Daredevil) return "FEEL YOUR WAY TO THE EXIT";
+                if (Level == 6) return "FOLLOW THE HALL TO THE EXIT";
                 return "FIND THE EXIT";
             }
         }

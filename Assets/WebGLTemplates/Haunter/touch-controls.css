@@ -21,8 +21,7 @@
 #touch-controls button { min-height: 52px; min-width: 64px; border: 1px solid #aaa; border-radius: 8px; background: rgb(0 0 0 / 66%); color: #eee; font-size: 12px; font-weight: 600; padding: 10px 12px; text-shadow: 0 1px 4px #000; }
 #touch-controls button:disabled { opacity: .28; border-color: #777; }
 #touch-controls button.touch-active, #touch-controls button[aria-pressed="true"] { background: #e8e8e8; color: #080808; text-shadow: none; border-color: #fff; }
-#touch-pause { position: absolute; right: max(16px, var(--touch-safe-right)); top: max(12px, var(--touch-safe-top)); }
-#touch-scan { position: absolute; right: calc(max(16px, var(--touch-safe-right)) + 76px); top: max(12px, var(--touch-safe-top)); }
+.touch-utilities { position: absolute; right: max(16px, var(--touch-safe-right)); top: max(12px, var(--touch-safe-top)); display: flex; gap: 8px; }
 #touch-controls.maze-scan-active :is(#touch-stick, .touch-movement, .touch-actions) { visibility: hidden; }
 #touch-stick { position: absolute; left: max(24px, var(--touch-safe-left)); bottom: var(--touch-stick-bottom); width: var(--touch-stick-size); height: var(--touch-stick-size); border: 1px solid #888; border-radius: 50%; background: rgb(0 0 0 / 40%); display: grid; place-items: center; }
 #touch-stick::before, #touch-stick::after { content: ""; position: absolute; background: #555; opacity: .6; }
@@ -39,9 +38,11 @@
 #touch-menu button { flex: 1 1 130px; min-height: 52px; min-width: 120px; background: #111; font-size: 14px; touch-action: manipulation; }
 #touch-begin, #touch-resume { background: #eee !important; color: #080808; font-weight: 650; }
 #touch-levels { display: grid; flex: 1 0 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-#touch-levels span { grid-column: 1 / -1; padding: 3px 0; text-align: center; font-size: 12px; color: #bbb; }
-#touch-levels button { min-width: 0; min-height: 44px; }
-#touch-levels[hidden] { display: none; }
+#touch-modes { display: grid; flex: 1 0 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+:is(#touch-levels, #touch-modes) span { grid-column: 1 / -1; padding: 3px 0; text-align: center; font-size: 12px; color: #bbb; }
+#touch-menu :is(#touch-levels, #touch-modes) button { min-width: 0; min-height: 44px; }
+#touch-menu #touch-modes button[aria-pressed="true"] { background: #eee; color: #111; text-shadow: none; }
+:is(#touch-levels, #touch-modes)[hidden] { display: none; }
 #touch-tutorial {
   position: absolute;
   z-index: 2;
