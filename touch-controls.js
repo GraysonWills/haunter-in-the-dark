@@ -11,6 +11,7 @@
   const exitExpanded = document.getElementById("exit-expanded");
   const menu = document.getElementById("touch-menu");
   const levels = document.getElementById("touch-levels");
+  const modes = document.getElementById("touch-modes");
   const tutorial = document.getElementById("touch-tutorial");
   const tutorialHeading = document.getElementById("touch-tutorial-heading");
   const tutorialCopy = document.getElementById("touch-tutorial-copy");
@@ -19,9 +20,12 @@
     resume: document.getElementById("touch-resume"), restart: document.getElementById("touch-restart"),
     distortion: document.getElementById("touch-distortion"), title: document.getElementById("touch-title"),
     "level-1": document.getElementById("touch-level-1"), "level-2": document.getElementById("touch-level-2"),
-    "level-3": document.getElementById("touch-level-3"), "level-4": document.getElementById("touch-level-4")
+    "level-3": document.getElementById("touch-level-3"), "level-4": document.getElementById("touch-level-4"),
+    "level-5": document.getElementById("touch-level-5"), "level-6": document.getElementById("touch-level-6")
   };
-  const levelNames = ["", "Archive", "Courtyard", "Ballroom", "Final maze"];
+  const modeActions = ["mode-classic", "mode-daredevil", "mode-ultra-hard"];
+  for (const action of modeActions) menuButtons[action] = document.getElementById("touch-" + action);
+  const levelNames = ["", "Archive", "Courtyard", "Ballroom", "Final maze", "Quiet Room", "Muffled Hall"];
   const controls = {
     cane: { element: document.getElementById("touch-cane"), action: 16, pulse: 1 },
     pickup: { element: document.getElementById("touch-pickup"), action: 32, pulse: 2 },
@@ -30,7 +34,8 @@
     crouch: { element: document.getElementById("touch-crouch"), action: 4 },
     sprint: { element: document.getElementById("touch-sprint"), action: 8 },
     pause: { element: document.getElementById("touch-pause"), action: 0, pulse: 128 },
-    scan: { element: document.getElementById("touch-scan"), action: 0, pulse: 512 }
+    scan: { element: document.getElementById("touch-scan"), action: 0, pulse: 512 },
+    feel: { element: document.getElementById("touch-feel"), action: 512, pulse: 1024 }
   };
   const scanAvailable = 4, scanActive = 8;
   const query = new URLSearchParams(window.location.search);
@@ -41,13 +46,13 @@
   let session = 0, actions = 0, held = false, nearby = 0;
   let moveX = 0, moveY = 0, lookX = 0, lookY = 0, pulses = 0;
   let throwing = false, sprinting = false, crouching = false;
-  let stickPointer = null, lookPointer = null;
+  let stickPointer = null, lookPointer = null, keyHold = null;
   let lastLookX = 0, lastLookY = 0, lastCharge = -1;
   let expanded = false, savedScrollY = 0;
   let nativeFullscreen = false;
   let uiSession = -1, uiActions = -1, uiHeld = null, uiNearby = -1, uiEnabled = null;
   let menuFlags = 1, uiMenuFlags = -1;
-  let checkpoint = 1, level = 1, uiCheckpoint = 0, uiLevel = 0;
+  let checkpoint = 1, level = 1, gameMode = 0, uiCheckpoint = 0, uiLevel = 0, uiGameMode = -1;
   const pointers = new Map();
 
   function allowed(mask) {
@@ -74,6 +79,25 @@
     pointers.set(event.pointerId, { element, kind });
     try { element.setPointerCapture(event.pointerId); } catch (_) { /* A canceled touch can vanish before capture. */ }
   }
+  function startAction(name) {
+    if (name === "throw") throwing = true;
+    else if (name === "sprint") sprinting = true;
+    else if (name === "crouch") { crouching = !crouching; paintCrouch(); }
+    else pulses |= controls[name].pulse;
+  }
+  function endAction(name, canceled) {
+    if (name === "throw") {
+      throwing = false;
+      pulses |= canceled ? 256 : 16;
+    } else if (name === "sprint") sprinting = false;
+  }
+  function finishKeyHold(canceled) {
+    if (!keyHold) return;
+    const { name } = keyHold;
+    keyHold = null;
+    endAction(name, canceled);
+    controls[name].element.classList.remove("touch-active");
+  }
   function finish(pointerId, canceled) {
     const pointer = pointers.get(pointerId);
     if (!pointer) return;
@@ -82,22 +106,19 @@
       stickPointer = null; moveX = moveY = 0; paintStick();
     } else if (pointer.kind === "look") {
       lookPointer = null;
-    } else if (pointer.kind === "throw") {
-      throwing = false;
-      pulses |= canceled ? 256 : 16;
-    } else if (pointer.kind === "sprint") {
-      sprinting = false;
-    }
+    } else endAction(pointer.kind, canceled);
     pointer.element.classList.remove("touch-active");
     try {
       if (pointer.element.hasPointerCapture(pointerId)) pointer.element.releasePointerCapture(pointerId);
     } catch (_) { /* The browser may already have released capture. */ }
   }
-  function reset() {
+  function reset(keepCrouch = true) {
     const wasThrowing = throwing || (pulses & 256) !== 0;
     for (const id of Array.from(pointers.keys())) finish(id, true);
+    finishKeyHold(true);
     moveX = moveY = lookX = lookY = 0;
-    throwing = sprinting = crouching = false;
+    throwing = sprinting = false;
+    if (!keepCrouch) crouching = false;
     pulses = wasThrowing ? 256 : 0;
     stickPointer = lookPointer = null;
     paintStick(); paintCrouch();
@@ -142,17 +163,38 @@
     lastLookX = event.clientX; lastLookY = event.clientY;
   });
   for (const [name, item] of Object.entries(controls)) {
+    const isHeld = name === "throw" || name === "sprint";
+    const pointerActive = () => Array.from(pointers.values()).some(pointer => pointer.kind === name);
     item.element.addEventListener("pointerdown", event => {
-      if (!usable(name) || event.button > 0 || Array.from(pointers.values()).some(p => p.kind === name)) return;
+      if (!usable(name) || event.button > 0 || keyHold?.name === name || pointerActive()) return;
       capture(event, item.element, name);
       item.element.classList.add("touch-active");
-      if (name === "throw") throwing = true;
-      else if (name === "sprint") sprinting = true;
-      else if (name === "crouch") { crouching = !crouching; paintCrouch(); }
-      else pulses |= item.pulse;
+      startAction(name);
     });
-    // Pointer input is authoritative, including when the browser synthesizes a click.
-    item.element.addEventListener("click", event => event.preventDefault());
+    item.element.addEventListener("click", event => {
+      event.preventDefault();
+      // Pointer events already handled activation. Assistive technology can send a
+      // click directly, without any pointer event or key press.
+      if (event.detail !== 0 || !usable(name) || pointerActive() || keyHold?.name === name) return;
+      if (name === "throw") pulses |= 16;
+      else if (!isHeld) startAction(name);
+    });
+    item.element.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      if (event.repeat || !usable(name) || pointerActive() || (isHeld && keyHold)) return;
+      if (isHeld) {
+        keyHold = { name, key: event.key };
+        item.element.classList.add("touch-active");
+      }
+      startAction(name);
+    });
+    item.element.addEventListener("keyup", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      if (keyHold?.name === name && keyHold.key === event.key) finishKeyHold(false);
+    });
+    item.element.addEventListener("blur", () => { if (keyHold?.name === name) finishKeyHold(true); });
   }
   for (const element of [canvas, stick, ...Object.values(controls).map(c => c.element)]) {
     element.addEventListener("pointerup", event => {
@@ -176,8 +218,8 @@
     element.addEventListener("click", event => {
       event.preventDefault(); event.stopPropagation();
       if (!enabled || session === 1 || session === 5 || !window.unityInstance || element.hidden) return;
-      if (action.startsWith("level-") && session !== 0) return;
-      reset();
+      if (session !== 0 && (action.startsWith("level-") || modeActions.includes(action))) return;
+      reset(session === 2 && action !== "restart" && action !== "title");
       window.unityInstance.SendMessage("Haunter browser bridge", "TouchMenuAction", action);
     });
   }
@@ -203,7 +245,7 @@
   }
   toggle.addEventListener("change", () => {
     if (session === 1 || session === 5) { toggle.checked = enabled; return; }
-    reset(); enabled = toggle.checked; refreshMode();
+    reset(false); enabled = toggle.checked; refreshMode();
   });
   function ready() {
     uiEnabled = null;
@@ -212,23 +254,29 @@
       ? "Tap Begin. Use the left stick to move and drag the scene to look. Landscape gives you more room."
       : "Press Enter or click Begin to play. Esc pauses and releases the mouse.";
   }
-  function update(nextSession, nextActions, nextHeld, nextNearby, charge, flags = menuFlags, nextCheckpoint = checkpoint, nextLevel = level) {
-    if (nextSession !== session) reset();
+  function update(nextSession, nextActions, nextHeld, nextNearby, charge, flags = menuFlags, nextCheckpoint = checkpoint, nextLevel = level, nextGameMode = gameMode) {
+    const resumingSameRun = (session === 1 && nextSession === 2) || (session === 2 && nextSession === 1);
+    if (nextSession !== session || nextLevel !== level) reset(resumingSameRun && nextLevel === level);
     session = nextSession; actions = nextActions; held = !!nextHeld; nearby = nextNearby;
     menuFlags = flags;
     checkpoint = nextCheckpoint;
     level = nextLevel;
-    if (uiSession !== session || uiActions !== actions || uiHeld !== held || uiNearby !== nearby || uiEnabled !== enabled || uiMenuFlags !== menuFlags || uiCheckpoint !== checkpoint || uiLevel !== level) {
+    gameMode = nextGameMode;
+    if (uiSession !== session || uiActions !== actions || uiHeld !== held || uiNearby !== nearby || uiEnabled !== enabled || uiMenuFlags !== menuFlags || uiCheckpoint !== checkpoint || uiLevel !== level || uiGameMode !== gameMode) {
       uiSession = session; uiActions = actions; uiHeld = held; uiNearby = nearby; uiEnabled = enabled; uiMenuFlags = menuFlags;
-      uiCheckpoint = checkpoint; uiLevel = level;
+      uiCheckpoint = checkpoint; uiLevel = level; uiGameMode = gameMode;
       layer.hidden = !enabled || session !== 1;
       layer.classList.toggle("maze-scan-active", !!(menuFlags & scanActive));
       controls.scan.element.hidden = !usable("scan");
+      controls.feel.element.hidden = !usable("feel");
       menu.hidden = !enabled || session === 1 || session === 5 || window.haunterLoadingState !== "ready";
       tutorial.hidden = !enabled || session !== 1 || !tutorialHeading.textContent || !!(menuFlags & scanActive);
       menuButtons.begin.hidden = session !== 0;
       menuButtons.begin.textContent = checkpoint > 1 ? "Continue · " + levelNames[checkpoint] : "Begin";
       levels.hidden = session !== 0;
+      modes.hidden = session !== 0;
+      for (const [index, action] of modeActions.entries())
+        menuButtons[action].setAttribute("aria-pressed", String(index === gameMode));
       menuButtons.skip.hidden = session !== 0 && (session !== 2 || !(menuFlags & 1));
       menuButtons.skip.textContent = session === 0 ? "Skip tutorial" : "Skip tutorial & resume";
       menuButtons.resume.hidden = session !== 2;
@@ -247,7 +295,8 @@
         if ((pointer.kind === "move" && !allowed(2)) || (pointer.kind === "look" && !allowed(1))
           || (controls[pointer.kind] && !usable(pointer.kind))) finish(id, true);
       }
-      if (!allowed(4) && crouching) { crouching = false; paintCrouch(); }
+      if (keyHold && !usable(keyHold.name)) finishKeyHold(true);
+      if (session === 1 && !allowed(4) && crouching) { crouching = false; paintCrouch(); }
       for (const [name, item] of Object.entries(controls)) {
         const disabled = !usable(name);
         if (item.element.disabled !== disabled) item.element.disabled = disabled;
@@ -327,7 +376,7 @@
     }
   });
   window.addEventListener("keydown", event => {
-    if (event.key === "Escape" && expanded && !document.fullscreenElement) leaveFullscreen();
+    if (event.key === "Escape" && expanded && !document.fullscreenElement && session !== 1) leaveFullscreen();
   });
   window.haunterTouch = {
     get enabled() { return enabled; },
@@ -339,7 +388,7 @@
       return 0;
     },
     buttons() {
-      const value = pulses | (throwing ? 8 : 0) | (crouching ? 32 : 0) | (sprinting ? 64 : 0);
+      const value = pulses | (throwing ? 8 : 0) | (crouching && allowed(4) ? 32 : 0) | (sprinting ? 64 : 0);
       pulses = 0;
       return value;
     },
