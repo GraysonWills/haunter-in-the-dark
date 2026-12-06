@@ -1,6 +1,6 @@
-# Expansion verification
+# Four-level expansion verification
 
-The four-level development build uses Unity 2023.1.14f1 and the same echo renderer and input bridge as the archive release.
+This report covers the original four-level expansion. See the [v0.9.1 verification](VERIFICATION.md#v091) for the six-level release.
 
 ## Native tests
 

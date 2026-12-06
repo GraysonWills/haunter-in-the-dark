@@ -1,4 +1,31 @@
-# Verification — version 0.3, November 11, 2026
+# Release verification
+
+## v0.9.1
+
+The published WebGL and Windows x64 builds use Unity **2023.1.14f1** and source commit `c34dc2a`. The release includes the Windows player, Unity project archive, and SHA-256 checksums. [v0.9.1 release](https://github.com/GraysonWills/haunter-in-the-dark/releases/tag/v0.9.1) · [Live browser build metadata](https://graysonwills.github.io/haunter-in-the-dark/build-info.json)
+
+| Check | Result |
+|---|---|
+| Windows campaign | 65 assertions passed on the release candidate and again from the extracted release ZIP. Coverage includes all six levels, navigation, distraction timing, reaching to feel, and the final exit. |
+| Windows guided opening | 87 assertions passed. Coverage includes the cane, pickup and throw lessons, pause and resume, retry, and skipping the tutorial. |
+| Browser touch adapter | 26 tests passed, including keyboard activation, crouch retention, and the expanded pause behavior. |
+| Browser play | Chrome and Firefox passed desktop mouse capture and input checks. An emulated iPad WebKit profile passed touch controls, pause and resume, and orientation changes. |
+| Public downloads | All eight deployed WebGL files matched the published SHA-256 manifest. A live Chrome run entered Daredevil level 6, retained crouch after pausing, and emitted a cane pulse from the focused button. The public Windows ZIP matched the tested archive. |
+
+One concurrent Windows campaign run missed the courtyard's five-second timing assertion. Both the standalone rerun and the extracted ZIP run passed. The iPad browser check used emulation on Windows. Physical iPhone and iPad testing remains open.
+
+Run the native tests from the project folder in PowerShell after installing the editor and Windows build support:
+
+```powershell
+.\Build.ps1 -Target Windows
+.\Test-Expansion.ps1
+.\Test-Tutorial.ps1
+node --test Tests/touch-controls.test.cjs
+```
+
+For the WebGL build and playable browser checks, see [browser build and hosting](WEBGL.md). The [expansion report](EXPANSION-VERIFICATION.md) and the [browser touch report](TOUCH-VERIFICATION.md) document earlier releases.
+
+## v0.3.0 Archive prototype, November 11, 2026
 
 Built successfully with the installed Unity 2023.1.14f1 editor for Windows x64 using Direct3D 11 and the built-in renderer. The delivered player is a non-development build.
 
@@ -16,7 +43,7 @@ The saved scene explicitly contains chase speed 5.8, return speed 4.8, paw inter
 
 Inspected actual captured frames for the title, cane wave, carried bottle (including facing a nearby wall), creature, and ending screens. Also used the normal Windows player UI to verify Enter starts play, Space taps the cane, Escape pauses and releases the cursor, and Start Again returns to the title.
 
-## Browser verification — November 11, 2026
+### Browser verification — November 11, 2026
 
 Built the same scene for WebGL 2 using Unity 2023.1.14f1, with Gzip compression and decompression fallback for ordinary static hosting. The complete site is approximately 5.4 MB. The final WebGL player passed all **50 integration checks with zero failures and zero Unity runtime errors**, including runtime navigation, echo shader pixels, held-object outlines, physical throwing, the five-second distraction commitment, capture, restart and an actual crouched escape through the door. Results and representative browser-rendered frames are in [evidence/webgl](evidence/webgl).
 
@@ -26,7 +53,7 @@ Chromium emits six WebGL format-capability probe warnings during Unity startup; 
 
 After remapping browser crouch to Shift/C and sprint to R, focused Chromium input checks confirmed actual movement with Left Shift + W, Right Shift + W, C + W, and R + W. Holding crouch and sprint together remained quiet, releasing the keys returned to walking, and the tab stayed open. Title and pause screenshots confirmed the matching control hints. Native Windows bindings remain unchanged.
 
-## Limits
+### Limits of the v0.3.0 checks
 
 This is a one-room prototype with procedural placeholder models/audio. Automated checks cover the core loop but do not replace a full player-driven balance test. Mouse look, movement, crouching and charged throws should receive more playtesting before expanding the level. No validation was performed on macOS, Linux, mobile, URP or HDRP.
 

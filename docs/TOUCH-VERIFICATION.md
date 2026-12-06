@@ -1,6 +1,6 @@
 # Browser touch verification — November 17, 2026
 
-Verification results for the browser touch update (v0.5.0). The Windows download remains v0.4.0.
+This report covers the browser touch update in v0.5.0. See the [v0.9.1 verification](VERIFICATION.md#v091) for current Windows and browser results.
 
 ## Browser input adapter
 

@@ -1,65 +1,68 @@
-HAUNTER IN THE DARK - v0.4.0
-Windows 64-bit prototype
+HAUNTER IN THE DARK v0.9.1
 
-GET STARTED
-1. Extract the entire ZIP using Extract All.
-2. Open the extracted folder and run HaunterInTheDark.exe.
-3. Press Enter to begin. Headphones help locate sounds.
+START PLAYING
+Browser: Open https://graysonwills.github.io/haunter-in-the-dark/ and
+select Play in browser. Use a browser with WebGL 2 and WebAssembly.
 
-Unity is not needed to play. Keep the EXE beside HaunterInTheDark_Data,
-UnityPlayer.dll, MonoBleedingEdge, and all other included files. Do not
-run it from inside the ZIP or move the EXE by itself.
+Windows: Download HaunterInTheDark-Windows.zip from the release page
+below, extract the whole archive, and run HaunterInTheDark.exe. Keep the
+EXE with its data folder and DLLs. The download is for 64-bit Windows.
 
-YOUR OBJECTIVE
-Reach the exit door while avoiding the creature guarding it. Follow the
-arrow at the top of the screen. Sound sends ripples through the room,
-briefly revealing white outlines. The creature's pawsteps reveal it too.
+Choose Classic for echo vision and sound-based stealth, Daredevil for
+red vision and a slower creature that can see you, or Ultra Hard for
+echo vision, quieter pawsteps, and a creature that can see you.
 
-The creature is faster than your sprint. Crouch to reduce footstep noise.
-Pick up a nearby object and throw it away from your escape route. An
-impact close enough for the creature to hear can interrupt its pursuit.
-It commits to that impact, travels there, then investigates for five full
-seconds before returning to the exit. New sounds cannot redirect it or
-extend that investigation. Use the opening to sneak past, but avoid
-touching the creature even while it is distracted.
+The six levels are Archive, Courtyard, Ballroom, Final Maze, Quiet Room,
+and Muffled Hall. You can pick any level from the title screen. Clearing
+a level and entering the next one records the farthest entrance reached
+in that mode on this installation or browser profile. Continue loads
+that checkpoint. Retry restarts the level where you were caught.
 
-GUIDED OPENING
-The new tutorial teaches you during the encounter: tap the cane, watch
-the creature by the exit, and take two steps. When it charges, time
-freezes. Press E to pick up the highlighted object, then hold and release
-left mouse to throw where the camera aims. Watch it investigate, then
-hold Ctrl or C and move quietly as it returns to the exit.
-
-The camera and movement are locked during the pickup and throw lessons.
-Take as long as you need; pausing preserves the frozen step. The tutorial
-restarts with each new run, including after death. Press T to skip it, or
-use Play without tutorial on the title screen / Skip tutorial & resume
-on the pause screen. The character's reaction is shown as a caption.
-
-CONTROLS
+KEYBOARD AND MOUSE
 WASD / mouse              Move / look
 Space or right mouse      Tap your cane
-Ctrl or C                 Crouch and move quietly
-Shift                     Sprint with louder footsteps
-E                         Pick up an object / use the exit
-Hold/release left mouse   Charge and throw the held object
-Q                         Drop the held object
-Esc                       Pause / resume and release the cursor
-R after an ending         Restart
-T                         Skip the guided opening
-Alt+F4                    Close the game
+G                         Feel a nearby surface in Classic or Ultra Hard
+E                         Pick up a prop / use the exit
+Hold/release left mouse   Charge and throw the held prop
+Q                         Set the prop down at your feet
+Esc                       Pause and release the mouse
+R after being caught      Retry the current level
+T                         Skip the Archive tutorial
+M in the maze             Replay the overhead scan
 
-This is a single-room prototype with primitive art and procedural sound.
-This download is for Windows desktop, not a browser, macOS, or Linux.
+Windows: Hold Left Ctrl or C to crouch, and Left Shift to sprint.
+Press Esc or click Resume to resume. Use Alt+F4 to exit the player.
 
-PLAY IN A BROWSER
-https://graysonwills.github.io/haunter-in-the-dark/
-Use a desktop browser with a keyboard and mouse. No installation needed.
-Browser controls differ: hold Shift or C to crouch, and hold R to sprint.
-Shift + W moves forward quietly. The Windows controls above are unchanged.
+Browser: Hold Shift or C to crouch, and R to sprint. Shift+W moves
+forward quietly. Press Enter or click Resume to resume. Turn on Touch
+controls if you need to drag to look while moving with WASD.
 
-SOURCE, UPDATES, AND BUILD INSTRUCTIONS
-https://github.com/GraysonWills/haunter-in-the-dark
+TOUCH
+Drag the left stick to move and an empty part of the view to look.
+Use Tap cane, Feel, Pick up, or Exit when available. Charge with the
+button labeled Hold to throw, then lift your finger. A second finger can
+tap the cane while you charge. Tap Crouch to toggle quiet movement. It
+stays on when you pause and resume. To sprint, use the button labeled
+Hold to run. With a keyboard, Tab focuses an on-screen button and Enter
+or Space activates it.
+
+GET PAST THE CREATURE
+Follow the exit arrow. Crouch to make your footsteps quieter. A thrown
+prop can draw the creature away for five seconds after it arrives at
+the impact area. Use that opening to sneak past. In the sighted modes,
+break line of sight behind cover first.
+
+The Archive teaches cane taps, pickup, throwing, and crouching. The
+pickup and throw steps wait for your input. Use Skip tutorial in touch
+mode or Play without tutorial on desktop to skip the guided opening.
+
+In the Quiet Room, the cane reveals the room around you. In Classic and
+Ultra Hard, the prompts then teach you to trace echo-absorbing furniture
+by touch. In Muffled Hall, tap the cane near obstacles to get a clearer
+outline. Headphones help you locate sounds.
 
 LATEST RELEASE
 https://github.com/GraysonWills/haunter-in-the-dark/releases/latest
+
+SOURCE AND BUILD INSTRUCTIONS
+https://github.com/GraysonWills/haunter-in-the-dark

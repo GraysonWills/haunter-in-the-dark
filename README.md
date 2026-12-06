@@ -4,27 +4,32 @@ A playable first-person Unity horror concept. Footsteps, cane taps, thrown objec
 
 **[Play in your browser](https://graysonwills.github.io/haunter-in-the-dark/)** · [Download for Windows](https://github.com/GraysonWills/haunter-in-the-dark/releases/latest/download/HaunterInTheDark-Windows.zip) · [Release notes and source downloads](https://github.com/GraysonWills/haunter-in-the-dark/releases/latest)
 
+[Quick-start guide](docs/PLAY.txt) · [Browser controls and hosting](docs/WEBGL.md) · [v0.9.1 verification](docs/VERIFICATION.md#v091)
+
 ## Campaign
 
-In the courtyard, walk toward the crossing to trigger the collapse, then backtrack to the side stairs. In the ballroom, try the opening cane tap and use the gaps between the furniture. The maze starts with an overhead echo so you can orient yourself before moving.
+| Level | What to expect |
+|---|---|
+| 1. Archive | Learn the cane, throwing, and crouching in the guided opening. |
+| 2. Courtyard | Approach the crossing to trigger the collapse, then backtrack to the side stairs. |
+| 3. Ballroom | Weave between furniture as echoes overlap. Use the distortion setting in the pause menu to soften the effect. |
+| 4. Final Maze | Use the overhead echo to get your bearings. Press **M** or tap **Maze scan** to replay it. |
+| 5. Quiet Room | In Classic and Ultra Hard, follow prompts to find furniture that gives no echo, then use **G** or **Feel** within reach to trace it. In Daredevil, use the padded furniture as cover. |
+| 6. Muffled Hall | Tap the cane near cover. Short, faint echoes make distant sounds harder to read. |
 
-Choose a level from the title screen. Clearing a level saves the farthest entrance you reached on this device or browser. **Continue** opens that checkpoint and **Retry** restarts the current level. The transition screen names the level you cleared and the area you're entering.
-
-The fifth level is the **Quiet Room**. Tap the cane as you enter and walk forward. The wrapped furniture blocks your path without an echo. During exploration, press **G** or tap **Feel** when you're within reach to briefly trace the surface of nearby furniture, walls, or objects. Reaching is silent and becomes available after the guided opening.
-
-A quiet ambient bed plays during the game. An original orchestral score swells when a creature hears you, eases when it investigates an object and resolves as it returns to guard the door.
-
-On the pause menu, **Reduce distortion** softens the ballroom's overlapping outlines. It leaves collisions, reach and routes fixed. The [expansion design](docs/EXPANSION-DESIGN.md) includes the maps, encounter walkthroughs, and research.
-
-Hold Throw to fill the ring around the crosshair and draw the object back. The arc shows the intended throw through areas you can't see. In Daredevil, it ends at the impact point if a visible wall blocks the throw. Tap the cane while charging to reveal nearby surfaces before releasing.
+Choose any level from the title screen. Clearing a level and entering the next one saves the farthest entrance you reached in that mode on this device or browser profile. **Continue** opens that checkpoint. **Retry** restarts the current level. Reaching out with **Feel** is silent and becomes available after the guided opening.
 
 ![A cane ripple reveals white outlines across the dark room](docs/evidence/03-cane-ripple.png)
 
-## Game modes and Muffled Hall
+## Game modes and sound
 
-Choose **Classic**, **Daredevil**, or **Ultra Hard** at the title screen, then start or select a chapter. Each mode keeps its own checkpoint. Daredevil gives you continuous red vision and a slower sighted guard. In Ultra Hard, the creature can see you, its paws are quieter, and its echo outline only appears up close. Break line of sight behind a solid wall, then throw a tin can to draw it away.
+Choose a mode before starting or selecting a level. Each mode keeps a separate checkpoint.
 
-**Muffled Hall** follows the Quiet Room in all three modes. Its short, faint echoes reward close cane taps. Echoes also fade with distance throughout the campaign.
+- **Classic** uses echo vision and a creature that hunts by sound.
+- **Daredevil** gives you continuous red vision and a slower sighted creature. The throw guide marks the first impact with a visible wall.
+- **Ultra Hard** gives the creature sight and quieter pawsteps. Its outline is easier to detect up close. Break sight behind cover and listen for the alert cue while it searches.
+
+Echoes fade with distance throughout the campaign. The score swells when the creature detects you, eases during a distraction and settles as it returns to guard. The current cue resumes after a pause.
 
 ## Play in your browser
 
@@ -41,9 +46,7 @@ Use the **Touch controls** toggle before starting or while paused to choose the 
 3. Open the extracted folder and run **HaunterInTheDark.exe**. Keep it beside its `HaunterInTheDark_Data` folder, `UnityPlayer.dll`, and the other included files.
 4. Press **Enter** to begin. Headphones help locate sounds.
 
-This download is a **Windows 64-bit desktop build**; Unity is not needed to play. GitHub's **Code → Download ZIP** contains the Unity source project, not the playable Windows build.
-
-Browser touch controls work alongside keyboard and mouse.
+The Windows 64-bit ZIP contains the playable build. Use **Code → Download ZIP** to get the Unity project for editing.
 
 ## Controls and objective
 
@@ -51,9 +54,9 @@ Browser touch controls work alongside keyboard and mouse.
 |---|---|---|
 | Move / look | WASD / mouse | WASD / mouse |
 | Tap your cane | Space or right mouse | Space or right mouse |
-| Feel a nearby surface | G | G |
-| Crouch and move quietly | Hold either Shift key or C | Hold Ctrl or C |
-| Sprint with louder footsteps | Hold R | Hold Shift |
+| Feel a nearby surface in Classic or Ultra Hard | G | G |
+| Crouch and move quietly | Hold either Shift key or C | Hold Left Ctrl or C |
+| Sprint with louder footsteps | Hold R | Hold Left Shift |
 | Pick up an object / use the exit | E | E |
 | Charge and throw the held object | Hold and release left mouse | Hold and release left mouse |
 | Drop the held object | Q | Q |
@@ -63,7 +66,7 @@ Browser touch controls work alongside keyboard and mouse.
 | Replay the overhead scan in the maze | M | M |
 | Skip the guided opening | T, or the pause-menu button | T, or the pause-menu button |
 
-In the browser, **Shift + W** moves forward quietly and **R + W** sprints. Ctrl is not a browser movement binding, so crouching does not require the Ctrl + W tab-closing shortcut. Close the browser tab to leave the web game, or use Alt + F4 for the Windows player.
+In the browser, **Shift + W** moves forward quietly and **R + W** sprints. Close the browser tab to leave the web game, or use **Alt + F4** for the Windows player.
 
 ### Touch controls
 
@@ -71,28 +74,28 @@ In the browser, **Shift + W** moves forward quietly and **R + W** sprints. Ctrl 
 |---|---|
 | Move | Drag the left stick |
 | Look | Drag an empty part of the game view |
-| Tap your cane | Tap **Cane** |
-| Feel a nearby surface | Tap **Feel** |
+| Tap your cane | Tap **Tap cane** |
+| Feel a nearby surface in Classic or Ultra Hard | Tap **Feel** |
 | Pick up an object / use the exit | Tap **Pick up** / **Exit** when available |
-| Charge and throw | Hold **Throw**, then release |
+| Charge and throw | Press and hold **Hold to throw**, then release |
 | Drop the held object | Tap **Drop** |
 | Crouch and move quietly | Tap **Crouch** to toggle it on or off |
-| Sprint | Hold **Sprint** while moving |
+| Sprint | Hold **Hold to run** while moving |
 | Pause / resume | Tap **Pause**, then **Resume** |
 | Replay the maze scan | Tap **Maze scan** |
 | Skip the guided opening | Use **Skip tutorial** on the title screen, or **Pause → Skip tutorial & resume** |
 
-Movement, looking and action buttons support simultaneous touches. The tutorial enables only the controls needed for its current step. Leaving the page pauses the game and clears held inputs; an interrupted throw is canceled instead of releasing the object.
+Movement, looking and action buttons support simultaneous touches. Use **Tab** to focus an on-screen button, then **Enter** or **Space** to activate it. Touch crouch stays on through pause and resume. In the browser's expanded page view, **Escape** pauses the game while it stays expanded.
+
+Hold the throw control to fill the ring around the crosshair and draw the object back, then release. Tap the cane while charging to reveal nearby surfaces. You can pick up small, visible props when your aim is slightly off center. Use **Drop** to put a prop down at your feet.
 
 ### Guided opening
 
-Each new run teaches the controls inside the encounter. Tap the cane, watch the creature's paw echoes by the exit, then take two steps. When it charges, time freezes: the camera finds a nearby object, **E** or **Pick up** grabs it, and a second camera cue aims a distraction. **Hold and release left mouse**, or the **Throw** button, to throw. The real impact draws the creature away for its usual five-second inspection. Hold the crouch key, or toggle **Crouch** on in touch mode, and move quietly as it returns to guard the exit.
+Each new Archive run teaches the controls inside the encounter. Tap the cane, watch the creature's paw echoes by the exit, then take two steps. When it charges, time freezes and the camera finds a nearby object. Press **E** or **Pick up** to grab it, then follow the camera to aim a distraction. **Hold and release left mouse**, or the **Throw** button, to throw. The impact draws the creature away for its usual five-second inspection. Hold the crouch key, or toggle **Crouch** on in touch mode, and move quietly as it returns to guard the exit.
 
-The pickup and throw instructions lock movement and looking, and wait as long as you need. Prompts adapt to touch or keyboard/mouse input. Pausing preserves the frozen step. **T** skips the tutorial with a keyboard; the title screen offers **Play without tutorial** for desktop input or **Skip tutorial** for touch input, and the pause menu has **Skip tutorial & resume**. Completing or skipping applies to the current run only: retrying after death starts the guided opening again. The character's reaction is shown as an on-screen caption.
+The pickup and throw instructions lock movement and looking and wait as long as you need. Pausing preserves the current step. Press **T** or choose **Skip tutorial & resume** in the pause menu. The title screen also offers **Play without tutorial** on desktop or **Skip tutorial** in touch mode. Retrying the Archive starts the lesson again.
 
-The arrow at the top points toward the exit. The creature guards that door. In Classic and Ultra Hard, it can outrun your sprint. Crouching reduces how far it hears your steps. A nearby thrown-object impact can interrupt its pursuit of you. Once distracted, it commits to that impact area, reaches it, and investigates for **five full seconds** before returning to the exit. Footsteps, cane taps, other objects and repeated bounces cannot redirect it or restart that timer during the approach or linger. Its own paw sounds reveal the room without attracting it to itself. There are 32 cans, bottles and stones; held props keep their outlines visible.
-
-Version 0.3 reduces hearing and makes distractions reliable: approximately **18 m walking**, **28 m sprinting**, **5 m crouching**, **12.6 m for a cane tap**, and **up to 8 m for object impacts**. Creature chase speed remains **5.8 m/s**, return speed **4.8 m/s**, player sprint **4.4 m/s**. It pursues heard positions rather than secretly tracking a silent player. A distraction's five-second timer starts on arrival at a reachable point beside the impact, including an impact on furniture; it is not consumed while walking there. After that interval it resumes guarding and can hear new sounds again. Walking directly into the creature is still dangerous while it is distracted.
+Follow the exit arrow and crouch to reduce footstep noise. In Classic and Ultra Hard, the creature can outrun your sprint. An impact within its hearing range can divert it. The five-second inspection starts when the creature reaches the impact area. Use that time to pass at a safe distance, and use cover to break sight in the sighted modes.
 
 ## Unity project
 
@@ -154,7 +157,7 @@ Output goes to `Builds/WebGL`. Serve that folder over HTTP rather than opening `
 
 Run `Test.ps1` to execute the opt-in smoke test in a visible Windows player window (a hidden player returns black screen captures). It writes `Builds/Windows/Evidence/smoke-report.json` and eight screenshots, including darkness, the cane wave, held prop near a wall, creature, and both ending screens. It checks rendering, physics impacts, sound-driven AI, reachability and state transitions. Automated input is isolated from the keyboard. It has a real-time timeout and exits with a nonzero code on failure. The normal game does not run these checks.
 
-Version 0.3.0 passed **50 checks with no failures or runtime errors**. See [verification details](docs/VERIFICATION.md) and the [recorded report](docs/evidence/smoke-report.json).
+The [release verification log](docs/VERIFICATION.md) includes the latest test results and the earlier prototype checks.
 
 For the guided opening, run `Test-Tutorial.ps1` after building Windows. It checks the real action sequence, frozen camera and physics, pause/resume, all skip stages, death/retry, and backward/sideways starts. The hidden player writes `Builds/Windows/TutorialEvidence/tutorial-report.json`; its screenshots may be black because the window is hidden. For rendered browser checks, serve `Builds/WebGL`, open `/?tutorialSmoke=1`, and click **Play in browser**. The opt-in test displays its JSON result below the game. `/?smoke=1` runs the existing gameplay/rendering regression suite. Normal play does not run either suite.
 

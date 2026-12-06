@@ -20,11 +20,11 @@ Then open http://localhost:8000/ . Opening the HTML through a `file://` URL will
 
 Upload the **entire contents** of `Builds/WebGL` to a static web host, preserving the paths and filenames. The included `.nojekyll` file makes the output suitable for GitHub Pages. The Unity build uses compressed files with JavaScript decompression fallback, so custom compression headers are not required. The build is single threaded and does not require cross-origin isolation headers.
 
-This repository's live GitHub Pages site publishes from the root of the `codex/pages` branch. Game source stays on the repository's default branch; only generated website files belong on the Pages branch. A new Unity build must be deployed to that branch to update the live game.
+The live GitHub Pages site publishes from the root of `codex/pages`. Keep Unity source on the default branch and deploy the generated browser files to the Pages branch. Ship the HTML, loader, touch adapter, and the hash-named Unity files it references together. After the Pages workflow succeeds, check the deployed version, source commit, and asset hashes in [build-info.json](https://graysonwills.github.io/haunter-in-the-dark/build-info.json), then open the public play link and start a level.
 
 ## Browser controls
 
-Select **Play in browser** to load the game, then use the game's start button or Enter. On desktop, a click on the canvas captures the mouse if the browser supports it. If mouse capture is unavailable, drag to look and use the keyboard to move. Escape opens the pause menu. Audio starts after interaction with the page. Fullscreen is available from the page button.
+Select **Play in browser** to load the game, then use the game's start button or **Enter**. On desktop, click the canvas to capture the mouse. If mouse capture is unavailable, turn on **Touch controls**, drag the game view to look, and use WASD to move. **Escape** opens the pause menu. Audio starts after interaction with the page. The page also has a **Fullscreen** button.
 
 The title screen lets you start any level or continue from the farthest entrance you reached. The browser saves a checkpoint for each game mode in the current site and profile. Retry restarts the current level. In the maze, press **M** or tap **Maze scan** to view the overhead echo again.
 
@@ -37,9 +37,9 @@ Hold left mouse while carrying an object to charge it. The ring around the cross
 Touch mode activates automatically on compatible touch devices. Use the **Touch controls** toggle before beginning or while paused to change input modes. Append `?touch=1` to force touch mode, or `?touch=0` to choose keyboard/mouse controls.
 
 - Drag the **left stick** to move; drag an empty area of the view to look.
-- Tap **Cane** to send an echo. Tap **Pick up** or **Exit** when the corresponding interaction is available.
-- Hold **Throw** to charge, then release. Tap **Cane** with a second finger to reveal surfaces while charging. Tap **Drop** to put down the held object.
-- Tap **Crouch** to toggle quiet movement. This setting stays on when you pause and resume. Hold **Sprint** while moving to run.
+- Use **Tap cane** to send an echo. Use **Pick up** or **Exit** when available. Use **Feel** while close to a surface in Classic or Ultra Hard.
+- Press and hold **Hold to throw** to charge, then release. A second finger can use **Tap cane** while you charge. Use **Drop** to put the held object at your feet.
+- Tap **Crouch** to toggle quiet movement. This setting stays on when you pause and resume. Use **Hold to run** while moving to sprint.
 - Tap **Pause** to open the menu for **Resume**, **Restart level**, and **Level select**. While the archive tutorial is active, **Skip tutorial & resume** is also available. The title screen's **Skip tutorial** starts in the archive with the guided opening skipped.
 
 Multiple touches can move, look and use actions together. The tutorial prompts adapt to touch input and limit controls to the current lesson, including pickup and throwing while game time is frozen. Touch mode does not request mouse capture or pause because mouse capture is unavailable. Leaving the browser window or hiding the page still pauses the game and clears held controls. Pointer cancellation clears movement and cancels a charged throw rather than throwing accidentally.
@@ -48,7 +48,7 @@ Use **Tab** to focus an on-screen button and **Enter** or **Space** to activate 
 
 The game requires **WebGL 2 and WebAssembly**. Use a current browser. On iPhone and iPad, landscape gives the touch controls more room. The fullscreen control keeps the touch overlay with the game and uses an expanded page view when browser fullscreen is unavailable. The renderer uses a lower pixel ratio in touch mode to reduce the load on mobile graphics hardware.
 
-Phone-sized layouts are tested with iPhone profiles in WebKit. Testing on physical iPhone and iPad hardware is still pending.
+See [v0.9.1 verification](VERIFICATION.md#v091) for desktop browser coverage and the iPad WebKit emulation results.
 
 Audio uses browser playback of the packaged Unity sound effects. If the browser cannot initialize Web Audio, use the visible echoes to play. The tutorial and creature still respond to sound events.
 
@@ -56,4 +56,4 @@ Audio uses browser playback of the packaged Unity sound effects. If the browser 
 
 Append `?debug=1` to expose read-only game state at `window.haunterState` and `window.render_game_to_text()`, including touch mode, the tutorial stage and freeze state. The same snapshot is shown below the game for inspection. Use `?debug=1&touch=1` for a normal interactive touch-mode check.
 
-Append `?smoke=1` to run the gameplay/rendering checks, or `?tutorialSmoke=1` to exercise the guided opening in the actual WebGL player. Select **Play in browser** to start the selected suite. Its final report appears below the game and is available at `window.haunterSmokeReport` and in the browser console. Normal visits do not run either test sequence. These scripted checks disable ordinary player input and bypass the mouse-capture pause guard, so a separate normal touch-mode run is required to verify touch input and the pause fix.
+Append `?smoke=1` for the Archive gameplay and rendering checks, `?tutorialSmoke=1` for the guided opening, or `?expansionSmoke=1` for the campaign checks. Select **Play in browser** to start the suite. Its report appears below the game, in the browser console, and in `window.haunterSmokeReport`. Use a separate normal play session to check pointer capture, touch controls, and pause and resume.
