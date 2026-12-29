@@ -1,5 +1,13 @@
 # Haunter in the Dark
 
+## New workshop demo
+
+[Download Half an Inch](https://github.com/GraysonWills/haunter-in-the-dark/raw/refs/heads/demo/workshop-20261229/Haunter-Workshop.zip) · [Player guide](workshop/README.md)
+
+Four years after his brother leaves, Sonny finds a familiar mechanism at Black Rock. Listen for the part that stays still. This standalone browser chapter includes touch and keyboard controls, sound captions and a journal. Extract the ZIP and open **index.html**. The original Unity game and Windows download below remain available.
+
+## Original Unity prototype
+
 A playable first-person Unity horror concept. Footsteps, cane taps, thrown objects and the creature's paws send expanding waves across a black world, briefly revealing white outlines.
 
 **[Play in your browser](https://graysonwills.github.io/haunter-in-the-dark/)** · [Download for Windows](https://github.com/GraysonWills/haunter-in-the-dark/releases/latest/download/HaunterInTheDark-Windows.zip) · [Release notes and source downloads](https://github.com/GraysonWills/haunter-in-the-dark/releases/latest)

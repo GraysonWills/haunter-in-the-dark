@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#091413">
+<title>Half an Inch • Haunter — What Answers Back?</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="cover" aria-labelledby="title">
+    <div class="intro">
+      <div class="maker"><span class="mark" aria-hidden="true">◈</span> Black Rock <span class="rule"></span> December 1922</div>
+      <h1 id="title">Haunter</h1>
+      <div class="subhead">What Answers Back?</div>
+      <p class="lede">Four years since my brother left.<br>Two words in his letter. <i>Find me.</i></p>
+      <div class="start">
+        <button id="continue" class="bright" hidden>Continue <span>→</span></button>
+        <button id="begin" class="bright">Enter the workshop <span>→</span></button>
+        <button id="settings">Controls &amp; sound</button>
+      </div>
+      <div class="foot">Headphones suggested <span>◆</span> Captions included</div>
+    </div>
+  </section>
+  <section id="world" hidden>
+    <header>
+      <div class="place"><small id="room"></small><h2 id="scene"></h2></div>
+      <nav aria-label="Player">
+        <button id="book" title="Open journal (J)"><svg viewBox="0 0 24 24"><path d="M3 4q5-1 9 2 4-3 9-2v15q-5-1-9 2-4-3-9-2Z M12 6v15"/></svg><span>Journal</span></button>
+        <button id="pause" title="Pause and controls (Esc)" aria-label="Pause and controls"><svg viewBox="0 0 24 24" style="stroke-width:3"><path d="M8 4v16 M16 4v16"/></svg></button>
+      </nav>
+    </header>
+    <div id="stage">
+      <canvas width="1680" height="680" aria-label="Traces of touch and sound. The description and controls below carry the same clues."></canvas>
+      <div id="caption" role="status" aria-atomic="true"></div>
+    </div>
+    <div class="interaction">
+      <div id="say" role="status" aria-atomic="true"><div id="thought"></div><div id="touch"></div></div>
+      <div id="actions"></div>
+    </div>
+  </section>
+  <dialog id="options" aria-labelledby="optionTitle">
+    <div class="sheet">
+      <small>Haunter &nbsp; / &nbsp; What Answers Back?</small>
+      <h2 id="optionTitle">Controls &amp; sound</h2>
+      <div class="columns">
+        <div><h3>Play by touch or key</h3>
+        <p>Choose a labeled action or press its number. Tab moves through buttons. Enter or Space activates one.</p>
+        <p>J opens your journal. Esc pauses or returns. F toggles full screen on supported devices.</p>
+        <p>Listen for changes in material and distance. Read at your own pace. The room waits while a page is open.</p>
+        <p id="saveNote"></p></div>
+        <div><h3>Perception</h3>
+        <label>Volume <input id="volume" type="range" min="0" max="100" value="85"></label>
+        <label><input type="checkbox" id="captions" checked> Sound captions</label>
+        <label><input type="checkbox" id="steady"> Reduce motion</label>
+        <label><input type="checkbox" id="contrast"> Stronger outlines</label>
+        <label><input type="checkbox" id="vibrate"> Vibration where supported</label>
+        <label>Ring back <select id="reply"><option value="r">R</option><option value="e">E</option><option value="b">B</option><option value="h">H</option><option value="x">X</option></select></label></div>
+      </div>
+      <div class="row"><button class="bright" id="resume">Return</button><button id="home">Title screen</button></div>
+    </div>
+  </dialog>
+  <dialog id="paper" aria-labelledby="heading">
+    <div class="sheet">
+      <small id="byline"></small><h2 id="heading" tabindex="-1"></h2>
+      <article id="body"></article>
+      <div class="row" id="paperActions"></div>
+    </div>
+  </dialog>
+</main>
+<script src="pages.js"></script>
+<script src="audio/workshop.js"></script><script src="trace.js"></script><script src="game.js"></script>
+</body>
+</html>
